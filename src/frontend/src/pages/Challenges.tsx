@@ -1,14 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeft, CalendarDays, Copy, Link, Send } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { GameMode, type Guess } from "../backend";
 import { AppButton } from "../components/AppButton";
 import { Keyboard } from "../components/Keyboard";
 import { LearningRecap } from "../components/LearningRecap";
 import { TileGrid } from "../components/TileGrid";
+import { useAuth } from "../hooks/useAuth";
 import { localCall, localInviteOrigin } from "../lib/localBackend";
+import { userErrorMessage } from "../lib/requestError";
 
 interface Challenge {
   id: string;
@@ -31,11 +33,12 @@ const button =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border px-4 py-2 font-semibold";
 
 export function Challenges() {
+  const { sessionToken } = useAuth();
   const navigate = useNavigate();
   const [length, setLength] = useState(5);
   const [busy, setBusy] = useState(false);
   const recent = useQuery({
-    queryKey: ["local-challenges"],
+    queryKey: ["local-challenges", sessionToken],
     queryFn: () => localCall<Challenge[]>("listChallenges"),
     retry: false,
     staleTime: 0,
@@ -50,7 +53,10 @@ export function Challenges() {
       });
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Could not start challenge.",
+        userErrorMessage(
+          error,
+          "Could not start this challenge. Please try again.",
+        ),
       );
     } finally {
       setBusy(false);
@@ -145,13 +151,16 @@ export function Challenges() {
 }
 
 export function ChallengeRound() {
+  const { sessionToken } = useAuth();
   const { token } = useParams({ strict: false }) as { token: string };
   const navigate = useNavigate();
   const client = useQueryClient();
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const queryKey = ["local-challenge", token];
+  const requestVersion = useRef(0);
+  const inFlight = useRef(false);
+  const queryKey = ["local-challenge", sessionToken, token];
   const query = useQuery({
     queryKey,
     queryFn: () => localCall<Challenge>("challengeState", [token]),
@@ -163,30 +172,55 @@ export function ChallengeRound() {
   useEffect(() => {
     setInput("");
     setError("");
-  }, [token]);
+    setBusy(false);
+    inFlight.current = false;
+    requestVersion.current += 1;
+    return () => {
+      requestVersion.current += 1;
+    };
+  }, [token, sessionToken]);
+  useEffect(() => {
+    const last = state?.guesses.at(-1)?.word;
+    if (last)
+      setInput((value) =>
+        value.toLowerCase() === last.toLowerCase() ? "" : value,
+      );
+  }, [state?.guesses]);
   const onKey = (key: string) => {
-    if (!state || state.finished || busy) return;
-    if (key === "BACKSPACE") setInput((value) => value.slice(0, -1));
-    else if (key === "ENTER") {
+    if (!state || state.finished || busy || inFlight.current) return;
+    if (key === "BACKSPACE") {
+      setInput((value) => value.slice(0, -1));
+      setError("");
+    } else if (key === "ENTER") {
       if (input.length !== state.wordLength) {
         setError(`Enter ${state.wordLength} letters.`);
         return;
       }
       setBusy(true);
+      inFlight.current = true;
+      const version = requestVersion.current;
       setError("");
       void localCall<Challenge>("submitChallengeGuess", [token, input])
         .then((next) => {
+          if (version !== requestVersion.current) return;
           client.setQueryData(queryKey, next);
           setInput("");
         })
-        .catch((reason) =>
+        .catch((reason) => {
+          if (version !== requestVersion.current) return;
           setError(
-            reason instanceof Error
-              ? reason.message
-              : "Could not submit guess.",
-          ),
-        )
-        .finally(() => setBusy(false));
+            userErrorMessage(
+              reason,
+              "Could not confirm that guess. Check your connection and try again.",
+            ),
+          );
+          void client.invalidateQueries({ queryKey });
+        })
+        .finally(() => {
+          if (version !== requestVersion.current) return;
+          inFlight.current = false;
+          setBusy(false);
+        });
     } else if (/^[A-Z]$/.test(key)) {
       setInput((value) =>
         value.length < state.wordLength ? value + key : value,
@@ -208,9 +242,10 @@ export function ChallengeRound() {
     return (
       <main className="mx-auto max-w-xl space-y-4 p-6">
         <p role="alert">
-          {query.error instanceof Error
-            ? query.error.message
-            : "Could not load challenge."}
+          {userErrorMessage(
+            query.error,
+            "Could not load this challenge. Please try again.",
+          )}
         </p>
         <AppButton
           className={button}
@@ -229,7 +264,7 @@ export function ChallengeRound() {
     <div
       className={
         active
-          ? "game-live flex flex-col bg-background"
+          ? "game-live challenge-live flex flex-col bg-background"
           : "mx-auto w-full max-w-2xl px-4 py-5"
       }
       style={{ "--word-length": state.wordLength } as React.CSSProperties}
@@ -253,7 +288,7 @@ export function ChallengeRound() {
       </header>
       {active ? (
         <main className="game-main flex min-h-0 flex-1 flex-col items-center gap-2 px-3 py-3">
-          <p className="text-xs text-muted-foreground">
+          <p className="challenge-meta shrink-0 text-xs text-muted-foreground">
             {state.kind === "daily"
               ? `${state.day} UTC · ${state.streak} day streak`
               : "Your board · Share your result when finished"}
@@ -266,8 +301,12 @@ export function ChallengeRound() {
               maxGuesses={6}
             />
           </div>
-          <output className="block min-h-5 text-sm text-destructive">
-            {error}
+          <output
+            className="challenge-status flex h-10 w-full shrink-0 items-center justify-center overflow-hidden px-2 text-center text-sm text-destructive"
+            aria-live="polite"
+            data-ocid="challenge.status"
+          >
+            <span className="line-clamp-2 break-words">{error}</span>
           </output>
           <Keyboard guesses={state.guesses} onKey={onKey} disabled={busy} />
         </main>
