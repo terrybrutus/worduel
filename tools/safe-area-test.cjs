@@ -20,6 +20,33 @@ fs.mkdirSync(output, { recursive: true });
       await route.fulfill({ response, body, contentType: 'application/javascript' });
     });
     const page = await context.newPage();
+    await context.route('**/src/App.tsx*', async route => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace('const router = createRouter(', 'export const router = createRouter(');
+      await route.fulfill({ response, body, contentType: 'application/javascript' });
+    });
+    const navigate = async to => {
+      await page.evaluate(async to => (await import('/src/App.tsx')).router.navigate({ to }), to);
+      await page.waitForTimeout(150);
+    };
+    const checkFrame = async (name, width, height, top, right, bottom, left) => {
+      const state = await page.evaluate(({ top, right, bottom, left }) => {
+        const frame = document.getElementById('app-viewport').getBoundingClientRect();
+        const probes = [];
+        if (top) probes.push([innerWidth / 2, top / 2]);
+        if (bottom) probes.push([innerWidth / 2, innerHeight - bottom / 2]);
+        if (left) probes.push([left / 2, innerHeight / 2]);
+        if (right) probes.push([innerWidth - right / 2, innerHeight / 2]);
+        return { x: frame.x, y: frame.y, width: frame.width, height: frame.height,
+          overflow: document.documentElement.scrollWidth > innerWidth + 1 || document.documentElement.scrollHeight > innerHeight + 1,
+          escaped: probes.some(([x, y]) => document.elementFromPoint(x, y)?.closest('#app-viewport')) };
+      }, { top, right, bottom, left });
+      assert.equal(state.x, left, name + ' frame left');
+      assert.equal(state.y, top, name + ' frame top');
+      assert.equal(state.width, width - left - right, name + ' frame width');
+      assert.equal(state.height, height - top - bottom, name + ' frame height');
+      assert(!state.overflow && !state.escaped, name + ' clipped safe frame');
+    };
     const ready = async () => {
       await page.locator('[data-ocid="lobby.page"]').waitFor({ timeout: 45000 });
       await page.locator('[aria-label="Loading Worduel"]').waitFor({ state: 'hidden' });
@@ -35,6 +62,8 @@ fs.mkdirSync(output, { recursive: true });
     console.log('PASS: ordinary refreshes reuse the same native guest and token.');
     const sizes = [
       ['iphone', 390, 844, 59, 0, 34, 0],
+      ['standalone-os-inset', 390, 751, 0, 0, 0, 0],
+      ['keyboard-open', 390, 430, 59, 0, 0, 0],
       ['small-phone', 320, 568, 20, 0, 0, 0],
       ['android', 412, 915, 24, 0, 24, 0],
       ['tablet', 820, 1180, 24, 0, 20, 0],
@@ -43,8 +72,8 @@ fs.mkdirSync(output, { recursive: true });
     ];
     for (const [name, width, height, top, right, bottom, left] of sizes) {
       await page.setViewportSize({ width, height });
-      for (const route of ['/lobby', '/practice', '/word-bank', '/challenges', '/stats']) {
-        await page.goto(origin + route);
+      for (const route of ['/lobby', '/login', '/practice', '/word-bank', '/challenges', '/stats', '/admin', '/challenge/invalid-safe-test', '/game/invalid-safe-test', '/game/join/invalid-safe-test', '/missing-safe-test']) {
+        await navigate(route);
         await page.locator('[data-ocid="app.shell"]').waitFor();
         await page.locator('[aria-label="Loading Worduel"]').waitFor({ state: 'hidden' });
         // Browser automation has no physical notch. Inject measured device insets
@@ -53,16 +82,11 @@ fs.mkdirSync(output, { recursive: true });
           for (const [side, value] of Object.entries({ top, right, bottom, left }))
             document.documentElement.style.setProperty('--safe-' + side, value + 'px');
         }, { top, right, bottom, left });
-        const geometry = await page.evaluate(() => {
-          const shell = document.querySelector('.app-shell');
-          const child = [...shell.children].find(el => el.tagName === 'MAIN' || el.hasAttribute('data-ocid'));
-          return { padding: getComputedStyle(shell).paddingTop, x: child?.getBoundingClientRect().left,
-            y: child?.getBoundingClientRect().top, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
-        });
-        assert.equal(parseFloat(geometry.padding), top, name + route);
-        if (geometry.y !== undefined) assert(geometry.y >= top - 1, name + route + ' top');
-        if (geometry.x !== undefined) assert(geometry.x >= left - 1, name + route + ' left');
-        assert(!geometry.overflow, name + route + ' horizontal overflow');
+        for (const fraction of [0, 0.5, 1]) {
+          await page.locator('.app-shell').first().evaluate((shell, fraction) => { shell.scrollTop = shell.scrollHeight * fraction; }, fraction);
+          await checkFrame(name + route, width, height, top, right, bottom, left);
+        }
+        await page.locator('.app-shell').first().evaluate(shell => { shell.scrollTop = 0; });
         if (route === '/lobby') {
           await page.getByText('Created by Terry Brutus', { exact: true }).waitFor();
           assert.equal(await page.getByText('Built with love using caffeine.ai').count(), 0);
@@ -74,6 +98,7 @@ fs.mkdirSync(output, { recursive: true });
           });
           const panel = await page.locator('[data-ocid="lobby.profile.sheet"]').boundingBox();
           assert(panel.y >= top - 1 && panel.y + panel.height <= height - bottom + 1, name + ' profile ' + JSON.stringify(panel));
+          assert(await page.locator('[data-ocid="lobby.profile.sheet"]').evaluate(el => !!el.closest('#app-overlays')), 'profile uses safe portal');
           await page.locator('[data-ocid="lobby.profile.close_button"]').click();
         }
       }
@@ -92,7 +117,7 @@ fs.mkdirSync(output, { recursive: true });
       await call(friend, 'joinByToken', [friendGuest.token, game.joinToken, game.gameId]);
       for (const [name, width, height, top, right, bottom, left] of sizes) {
         await page.setViewportSize({ width, height });
-        await page.goto(origin + '/game/' + game.gameId);
+        await navigate('/game/' + game.gameId);
         await page.locator('.game-live [data-ocid="game.keyboard"]').waitFor();
         await page.locator('[aria-label="Loading Worduel"]').waitFor({ state: 'hidden' });
         await page.evaluate(({ top, right, bottom, left }) => {
@@ -107,6 +132,7 @@ fs.mkdirSync(output, { recursive: true });
         assert(board.width > 20 && board.height > 20 && board.x >= left - 1, name + ' playable board');
         assert(board.y + board.height <= keyboard.y + 1, name + ' board does not overlap keyboard');
         assert(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), name + ' no match scrolling');
+        await checkFrame(name + ' match ' + length, width, height, top, right, bottom, left);
         if (length === 7) await page.screenshot({ path: output + '/match-safe-' + name + '.png' });
       }
     }
@@ -120,6 +146,8 @@ fs.mkdirSync(output, { recursive: true });
     }
     const apple = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href');
     assert((await context.request.get(origin + apple)).ok());
+    assert.equal(await page.locator('meta[name="apple-mobile-web-app-status-bar-style"]').getAttribute('content'), 'black');
+    assert.equal(manifest.display, 'standalone');
     assert.deepEqual(errors, []);
     console.log('PASS: safe-area layouts on phone, landscape, tablet and desktop routes; profile panels fit; PNG install icons resolve. No paid AI calls.');
   } finally {

@@ -15,6 +15,7 @@ import { CrossGameAlert } from "./components/CrossGameAlert";
 import { LoadingSpinner } from "./components/LoadingSpinner";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { APP_RELEASE } from "./lib/release";
+import { userErrorMessage } from "./lib/requestError";
 import Admin from "./pages/Admin";
 import { ChallengeRound, Challenges } from "./pages/Challenges";
 import Game from "./pages/Game";
@@ -203,16 +204,8 @@ function RootApp() {
       {/* Toaster: always mounted, inside router context */}
       <Toaster
         position="top-center"
-        offset={{
-          top: "calc(var(--safe-top) + 16px)",
-          left: "calc(var(--safe-left) + 16px)",
-          right: "calc(var(--safe-right) + 16px)",
-        }}
-        mobileOffset={{
-          top: "calc(var(--safe-top) + 16px)",
-          left: "calc(var(--safe-left) + 16px)",
-          right: "calc(var(--safe-right) + 16px)",
-        }}
+        offset={16}
+        mobileOffset={16}
         toastOptions={{ className: "font-body text-sm" }}
       />
 
@@ -301,13 +294,16 @@ const router = createRouter({
     challengeRoute,
   ]),
   defaultErrorComponent: ({ error }) => (
-    <div className="min-h-[var(--app-height)] flex flex-col items-center justify-center gap-4 bg-background px-6 text-center">
+    <div
+      className="app-shell flex flex-col items-center justify-center gap-4 bg-background px-6 text-center"
+      data-ocid="app.route_error"
+    >
       <div className="text-4xl">⚠️</div>
       <p className="font-display font-bold text-foreground text-xl">
         Something went wrong
       </p>
       <p className="text-muted-foreground font-body text-sm max-w-xs">
-        {error instanceof Error ? error.message : String(error)}
+        {userErrorMessage(error, "Please refresh Worduel to try again.")}
       </p>
       <button
         type="button"
@@ -317,6 +313,21 @@ const router = createRouter({
         Refresh
       </button>
     </div>
+  ),
+  defaultNotFoundComponent: () => (
+    <main
+      className="app-shell flex flex-col items-center justify-center gap-4 bg-background p-6 text-center"
+      data-ocid="app.not_found"
+    >
+      <h1 className="text-xl font-bold">Page not found</h1>
+      <button
+        type="button"
+        className="btn-primary"
+        onClick={() => window.location.assign("/lobby")}
+      >
+        Back to Lobby
+      </button>
+    </main>
   ),
 });
 

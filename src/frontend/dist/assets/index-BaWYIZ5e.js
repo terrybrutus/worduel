@@ -41047,6 +41047,12 @@ var Trigger$1 = TooltipTrigger$1;
 var Portal$2 = TooltipPortal;
 var Content2$1 = TooltipContent$1;
 var Arrow2 = TooltipArrow;
+function getSafeViewport() {
+  return typeof document === "undefined" ? void 0 : document.getElementById("app-viewport") ?? void 0;
+}
+function getOverlayContainer() {
+  return typeof document === "undefined" ? void 0 : document.getElementById("app-overlays") ?? getSafeViewport();
+}
 function r(e) {
   var t, f, n = "";
   if ("string" == typeof e || "number" == typeof e) n += e;
@@ -43551,11 +43557,13 @@ function TooltipContent({
   children,
   ...props
 }) {
-  return /* @__PURE__ */ jsxRuntimeExports.jsx(Portal$2, { children: /* @__PURE__ */ jsxRuntimeExports.jsxs(
+  return /* @__PURE__ */ jsxRuntimeExports.jsx(Portal$2, { container: getOverlayContainer(), children: /* @__PURE__ */ jsxRuntimeExports.jsxs(
     Content2$1,
     {
       "data-slot": "tooltip-content",
       sideOffset,
+      collisionBoundary: getSafeViewport(),
+      collisionPadding: 12,
       className: cn(
         "bg-primary text-primary-foreground animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 w-fit origin-(--radix-tooltip-content-transform-origin) rounded-md px-3 py-1.5 text-xs text-balance",
         className
@@ -43737,7 +43745,7 @@ function LoadingSpinner({
     }
   );
 }
-const APP_RELEASE = "2026.12.03.1";
+const APP_RELEASE = "2026.12.04.1";
 const RAW = [];
 const VALID_WORDS = new Set(
   RAW.map((w2) => w2.toLowerCase()).filter(
@@ -46315,12 +46323,14 @@ function PopoverContent({
   sideOffset = 4,
   ...props
 }) {
-  return /* @__PURE__ */ jsxRuntimeExports.jsx(Portal$1, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(
+  return /* @__PURE__ */ jsxRuntimeExports.jsx(Portal$1, { container: getOverlayContainer(), children: /* @__PURE__ */ jsxRuntimeExports.jsx(
     Content2,
     {
       "data-slot": "popover-content",
       align,
       sideOffset,
+      collisionBoundary: getSafeViewport(),
+      collisionPadding: 12,
       className: cn(
         "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 w-72 origin-(--radix-popover-content-transform-origin) rounded-md border p-4 shadow-md outline-hidden",
         className
@@ -58966,7 +58976,14 @@ function Dialog({
 function DialogPortal({
   ...props
 }) {
-  return /* @__PURE__ */ jsxRuntimeExports.jsx(Portal, { "data-slot": "dialog-portal", ...props });
+  return /* @__PURE__ */ jsxRuntimeExports.jsx(
+    Portal,
+    {
+      "data-slot": "dialog-portal",
+      container: getOverlayContainer(),
+      ...props
+    }
+  );
 }
 function DialogOverlay({
   className,
@@ -77848,16 +77865,8 @@ function RootApp() {
           Toaster,
           {
             position: "top-center",
-            offset: {
-              top: "calc(var(--safe-top) + 16px)",
-              left: "calc(var(--safe-left) + 16px)",
-              right: "calc(var(--safe-right) + 16px)"
-            },
-            mobileOffset: {
-              top: "calc(var(--safe-top) + 16px)",
-              left: "calc(var(--safe-left) + 16px)",
-              right: "calc(var(--safe-right) + 16px)"
-            },
+            offset: 16,
+            mobileOffset: 16,
             toastOptions: { className: "font-body text-sm" }
           }
         ),
@@ -77941,20 +77950,46 @@ const router = createRouter({
     challengesRoute,
     challengeRoute
   ]),
-  defaultErrorComponent: ({ error }) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-h-[var(--app-height)] flex flex-col items-center justify-center gap-4 bg-background px-6 text-center", children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-4xl", children: "⚠️" }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "font-display font-bold text-foreground text-xl", children: "Something went wrong" }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-muted-foreground font-body text-sm max-w-xs", children: error instanceof Error ? error.message : String(error) }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx(
-      "button",
-      {
-        type: "button",
-        className: "btn-primary",
-        onClick: () => window.location.reload(),
-        children: "Refresh"
-      }
-    )
-  ] })
+  defaultErrorComponent: ({ error }) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
+    "div",
+    {
+      className: "app-shell flex flex-col items-center justify-center gap-4 bg-background px-6 text-center",
+      "data-ocid": "app.route_error",
+      children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-4xl", children: "⚠️" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "font-display font-bold text-foreground text-xl", children: "Something went wrong" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-muted-foreground font-body text-sm max-w-xs", children: userErrorMessage(error, "Please refresh Worduel to try again.") }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            type: "button",
+            className: "btn-primary",
+            onClick: () => window.location.reload(),
+            children: "Refresh"
+          }
+        )
+      ]
+    }
+  ),
+  defaultNotFoundComponent: () => /* @__PURE__ */ jsxRuntimeExports.jsxs(
+    "main",
+    {
+      className: "app-shell flex flex-col items-center justify-center gap-4 bg-background p-6 text-center",
+      "data-ocid": "app.not_found",
+      children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { className: "text-xl font-bold", children: "Page not found" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            type: "button",
+            className: "btn-primary",
+            onClick: () => window.location.assign("/lobby"),
+            children: "Back to Lobby"
+          }
+        )
+      ]
+    }
+  )
 });
 function App() {
   return /* @__PURE__ */ jsxRuntimeExports.jsx(QueryClientProvider, { client: queryClient, children: /* @__PURE__ */ jsxRuntimeExports.jsx(RouterProvider, { router }) });
@@ -77975,16 +78010,18 @@ class AppErrorBoundary extends React$4.Component {
       return /* @__PURE__ */ jsxRuntimeExports.jsxs(
         "div",
         {
+          className: "app-shell",
+          "data-ocid": "app.crash",
           style: {
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            minHeight: "100dvh",
+            minHeight: 0,
             background: "#0f1117",
             color: "#f8fafc",
             flexDirection: "column",
             gap: "16px",
-            padding: "calc(env(safe-area-inset-top, 0px) + 24px) calc(env(safe-area-inset-right, 0px) + 24px) calc(env(safe-area-inset-bottom, 0px) + 24px) calc(env(safe-area-inset-left, 0px) + 24px)",
+            padding: "24px",
             textAlign: "center",
             fontFamily: "system-ui, sans-serif"
           },
@@ -78015,7 +78052,10 @@ class AppErrorBoundary extends React$4.Component {
                   borderRadius: "6px",
                   fontFamily: "monospace"
                 },
-                children: this.state.error.message
+                children: userErrorMessage(
+                  this.state.error,
+                  "Please refresh Worduel to try again."
+                )
               }
             ),
             /* @__PURE__ */ jsxRuntimeExports.jsx(

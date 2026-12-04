@@ -1,5 +1,33 @@
 # WORDUEL Roadmap
 
+## Global Safe Viewport: December 4, 2026
+
+UI release `2026.12.04.1` replaces scrolling page padding with a fixed, clipped
+safe-area frame. Every route, bootstrap/splash, error fallback, notification and
+active match renders inside that frame. Dialogs, definition popovers and tooltips
+use its overlay container and collision boundary. Ordinary pages scroll inside
+the frame; device insets cannot scroll away. The standalone Apple status bar now
+uses `black` rather than `black-translucent`. Insets remain device-reported, not
+hardcoded iPhone dimensions, with dynamic viewport sizing and a legacy fallback.
+
+Verified locally: native compilation/stable compatibility, freshly generated
+bindings, TypeScript, lint and production build. `tools/safe-area-test.cjs` checks
+all registered route entry points, unmatched/invalid links, clipped scrolling,
+profile panels and live 5/6/7-letter versus matches at eight simulated sizes:
+iPhone, OS-inset standalone, shortened keyboard viewport, small phone, Android,
+tablet, landscape notch and desktop. `tools/safe-area-states.cjs` additionally
+checks the splash, invitation QR dialog, submitted-word popover, practice results,
+flashcards, quiz feedback/results, route errors and global crash fallback.
+Daily/replay error recovery and input regression checks also pass. Dictionary/AI
+responses are test fixtures; these browser checks incur no paid AI calls.
+
+The browser checks use desktop Edge/Chromium with injected safe-area variables;
+they are not physical iPhone Safari/PWA tests. Actual status-bar/keyboard behavior
+and Google/Microsoft provider consent still require the imported HTTPS app. If an
+existing home-screen installation retains old launch metadata, first sign in and
+verify cloud progress before replacing that shortcut. Do not clear guest storage
+as a cache workaround. Word packs remain deferred; no new service was added.
+
 ## Reliability First: December 3, 2026
 
 The mobile Daily Duel report exposed a latest-code bug, not merely proof of an
