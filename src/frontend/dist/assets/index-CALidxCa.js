@@ -43745,7 +43745,7 @@ function LoadingSpinner({
     }
   );
 }
-const APP_RELEASE = "2026.12.04.1";
+const APP_RELEASE = "2026.12.04.2";
 const RAW = [];
 const VALID_WORDS = new Set(
   RAW.map((w2) => w2.toLowerCase()).filter(
@@ -55065,7 +55065,7 @@ function inviteError(message) {
   if (text.includes("session"))
     return {
       title: "Your session needs refreshing",
-      detail: "Refresh this page, then open the invite again. Your saved words stay on this device."
+      detail: "Reconnect to refresh your session and join this invitation. Your saved words stay on this device."
     };
   if (text.includes("already_in_game") || text.includes("already in"))
     return {
@@ -56539,7 +56539,7 @@ function JoinByToken() {
   const { joinToken } = useParams({ from: "/game/join/$joinToken" });
   const search = useSearch({ strict: false });
   const hint = search.gameId || null;
-  const { sessionToken } = useAuth();
+  const { sessionToken, retryConnection } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = reactExports.useState(null);
   const [attempt, setAttempt] = reactExports.useState(0);
@@ -56563,9 +56563,10 @@ function JoinByToken() {
         params: { gameId: result.ok.id },
         replace: true
       });
-    }).catch(() => {
+    }).catch((reason) => {
       window.clearTimeout(timer);
-      if (request2.current === current) setError("connection");
+      if (request2.current === current)
+        setError(userErrorMessage(reason, "connection"));
     });
     return () => {
       window.clearTimeout(timer);
@@ -56573,6 +56574,7 @@ function JoinByToken() {
     };
   }, [sessionToken, joinToken, hint, attempt, navigate]);
   const failure = error ? inviteError(error) : null;
+  const needsSession = Boolean(error == null ? void 0 : error.toLowerCase().includes("session"));
   return /* @__PURE__ */ jsxRuntimeExports.jsx(
     "main",
     {
@@ -56587,10 +56589,13 @@ function JoinByToken() {
           AppButton,
           {
             className: "btn-primary flex min-h-11 items-center gap-2 px-4",
-            onClick: () => setAttempt((value) => value + 1),
+            onClick: () => {
+              if (needsSession) retryConnection();
+              else setAttempt((value) => value + 1);
+            },
             children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx(RefreshCw, { size: 16 }),
-              "Try again"
+              needsSession ? "Reconnect and join" : "Try again"
             ]
           }
         ),
