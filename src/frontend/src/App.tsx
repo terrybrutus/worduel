@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { CrossGameAlert } from "./components/CrossGameAlert";
 import { LoadingSpinner } from "./components/LoadingSpinner";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
+import { APP_RELEASE } from "./lib/release";
 import Admin from "./pages/Admin";
 import { ChallengeRound, Challenges } from "./pages/Challenges";
 import Game from "./pages/Game";
@@ -180,6 +181,7 @@ function RootApp() {
     <div
       className="app-shell flex flex-col bg-background"
       data-ocid="app.shell"
+      data-worduel-release={APP_RELEASE}
     >
       {/* Loading splash overlay — pure visual, never blocks RouterProvider */}
       {!loadingDone && <LoadingScreen onDone={() => setLoadingDone(true)} />}

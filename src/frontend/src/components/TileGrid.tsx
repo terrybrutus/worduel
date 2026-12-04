@@ -64,7 +64,10 @@ export function TileCell({
       {letter && (
         <span
           className="uppercase leading-none"
-          style={{ fontSize: "1.1rem", fontWeight: 700 }}
+          style={{
+            fontSize: "min(1.1rem, calc(var(--tile-size, 3rem) * 0.6))",
+            fontWeight: 700,
+          }}
         >
           {letter}
         </span>

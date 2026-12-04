@@ -3,6 +3,7 @@ import type { IDL } from "@icp-sdk/core/candid";
 import type { CreateGameResult, GameMode, backendInterface } from "../backend";
 import { SESSION_KEY } from "../types";
 import { readWithDeadline } from "./readDeadline";
+import { requestError } from "./requestError";
 
 const IDENTITY = "__worduel_native_guest__";
 export interface LocalGuest {
@@ -164,6 +165,18 @@ export async function localCall<T>(
   args: unknown[] = [],
   timeoutMs = 12000,
 ): Promise<T> {
+  try {
+    return await performLocalCall<T>(method, args, timeoutMs);
+  } catch (error) {
+    throw requestError(error);
+  }
+}
+
+async function performLocalCall<T>(
+  method: string,
+  args: unknown[] = [],
+  timeoutMs = 12000,
+): Promise<T> {
   if (method === "connection") {
     if (!import.meta.env.DEV) return { origins: [location.origin] } as T;
     const response = await fetch("/__worduel_connection");
@@ -249,14 +262,18 @@ export async function signInNativeIdentity(
   guestToken = "",
   words = "[]",
 ): Promise<LocalGuest> {
-  const actor = await createNativeActor(identity);
-  const result = await readWithDeadline(
-    () => actor.signInAndCarryGuest(name, guestToken, words),
-    30000,
-  );
-  if ("err" in result) throw new Error(result.err);
-  const session = { ...result.ok, isGuest: false };
-  return session;
+  try {
+    const actor = await createNativeActor(identity);
+    const result = await readWithDeadline(
+      () => actor.signInAndCarryGuest(name, guestToken, words),
+      30000,
+    );
+    if ("err" in result) throw new Error(result.err);
+    const session = { ...result.ok, isGuest: false };
+    return session;
+  } catch (error) {
+    throw requestError(error, "Could not finish sign-in. Please try again.");
+  }
 }
 export const localBackend = new Proxy({} as backendInterface, {
   get: (_, method) =>

@@ -62,6 +62,7 @@ import {
   localInviteOrigin,
 } from "../lib/localBackend";
 import { LOCAL_PREVIEW } from "../lib/localPreview";
+import { APP_RELEASE } from "../lib/release";
 import { SOUND_KEY, isGameStatus } from "../types";
 
 // ─── Sound toggle
@@ -1285,6 +1286,12 @@ export default function Lobby() {
 
         <p className="text-center text-xs text-muted-foreground/50 font-body pb-2">
           Created by Terry Brutus
+        </p>
+        <p
+          className="text-center text-xs text-muted-foreground"
+          data-ocid="app.release"
+        >
+          Version {APP_RELEASE}
         </p>
       </div>
 

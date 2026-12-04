@@ -1,5 +1,20 @@
 # WORDUEL Roadmap
 
+## Reliability First: December 3, 2026
+
+The mobile Daily Duel report exposed a latest-code bug, not merely proof of an
+outdated import: a rejected guess printed the entire replica error and squeezed
+the board. Error messages now use a shared safe formatter and a fixed feedback
+band. Daily/replay submissions guard against repeated Enter and reconcile lost
+responses. Short landscape screens use board/keyboard columns, and keyboard
+dimensions no longer animate. UI release `2026.12.03.1` is visible in the lobby.
+
+Keep further feature expansion behind live release checks. Reproduce validation
+errors, transport failures, lost responses, rotation, reloads, and account changes
+on Daily/replay as well as ordinary multiplayer; successful builds and happy-path
+tests alone did not cover these failures. The deployed Caffeine version and other
+reported issues still require a live URL and real-device verification.
+
 ## Account Sign-In: November 21, 2026
 
 Google and Microsoft sign-in now use Caffeine core-infrastructure 2.x, with a

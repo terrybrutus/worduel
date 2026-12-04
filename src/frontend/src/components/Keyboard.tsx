@@ -35,7 +35,7 @@ function getBestState(guesses: Guess[], letter: string): TileState | null {
 
 function getKeyClass(state: TileState | null, disabled: boolean): string {
   const base =
-    "flex min-w-0 items-center justify-center rounded-md font-display text-xs font-bold select-none transition-smooth cursor-pointer h-12 sm:h-14 sm:text-sm";
+    "flex min-w-0 items-center justify-center rounded-md font-display text-xs font-bold select-none transition-[background-color,border-color,color,opacity,transform] duration-150 cursor-pointer h-12 sm:h-14 sm:text-sm";
   if (disabled) return `${base} opacity-40 cursor-not-allowed`;
   switch (state) {
     case TileState.correct:

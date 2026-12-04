@@ -36516,6 +36516,50 @@ async function readWithDeadline(read, milliseconds) {
     if (timer) clearTimeout(timer);
   }
 }
+class PublicRequestError extends Error {
+}
+function userErrorMessage(error, fallback = "Worduel could not complete that request. Please try again.") {
+  if (error instanceof PublicRequestError) return error.message;
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  const text = message.toLowerCase();
+  if (/not in (?:the )?word list|not a word|notaword/.test(text))
+    return "Not in the word list. Try another word.";
+  if (/already guessed/.test(text)) return "You already tried that word.";
+  if (/not your turn|notyourturn/.test(text)) return "Wait for your turn.";
+  if (/session.*expired|expired.*session|invalid.*session/.test(text))
+    return "Your session expired. Refresh Worduel or sign in again.";
+  if (/account.*disabled|account unavailable/.test(text))
+    return "This account is unavailable. Sign in again.";
+  if (/challenge.*(?:expired|not found)/.test(text))
+    return "This challenge is no longer available.";
+  if (/round is finished|round has ended/.test(text))
+    return "This round has finished.";
+  if (/game_full|game is full|game full/.test(text))
+    return "This game is full.";
+  if (/game_not_found|game not found/.test(text)) return "Game not found.";
+  if (/already_in_game|already in this game/.test(text))
+    return "You are already in this game.";
+  if (/username/.test(text) && /letters|numbers|24/.test(text))
+    return "Use up to 24 letters, numbers, underscores or hyphens for your username.";
+  if (/word bank.*(?:limit|large)|combined word bank|1000.word/.test(text))
+    return "Your Word Bank is too large to combine. Your progress has not been discarded.";
+  if (/word bank changed on another device/.test(text))
+    return "Your Word Bank changed on another device. Please retry.";
+  if (/only your current guest progress/.test(text))
+    return "This guest progress cannot be linked to that account.";
+  if (/finish the match between/.test(text))
+    return "Finish the current match before combining these accounts.";
+  if (/timed out|failed to fetch|network|offline|lost connection|lost response/.test(
+    text
+  ))
+    return "Connection interrupted. Please try again.";
+  return fallback;
+}
+function requestError(error, fallback) {
+  return new PublicRequestError(userErrorMessage(error, fallback), {
+    cause: error
+  });
+}
 const IDENTITY = "__worduel_native_guest__";
 function localGuest() {
   try {
@@ -36638,6 +36682,13 @@ const timedReads = /* @__PURE__ */ new Set([
   "getRematchOffer"
 ]);
 async function localCall(method, args = [], timeoutMs = 12e3) {
+  try {
+    return await performLocalCall(method, args, timeoutMs);
+  } catch (error) {
+    throw requestError(error);
+  }
+}
+async function performLocalCall(method, args = [], timeoutMs = 12e3) {
   var _a2;
   if (method === "connection") {
     return { origins: [location.origin] };
@@ -36701,14 +36752,18 @@ function connectLocalGuest() {
   return pendingGuest;
 }
 async function signInNativeIdentity(identity, name, guestToken = "", words = "[]") {
-  const actor = await createNativeActor(identity);
-  const result = await readWithDeadline(
-    () => actor.signInAndCarryGuest(name, guestToken, words),
-    3e4
-  );
-  if ("err" in result) throw new Error(result.err);
-  const session = { ...result.ok, isGuest: false };
-  return session;
+  try {
+    const actor = await createNativeActor(identity);
+    const result = await readWithDeadline(
+      () => actor.signInAndCarryGuest(name, guestToken, words),
+      3e4
+    );
+    if ("err" in result) throw new Error(result.err);
+    const session = { ...result.ok, isGuest: false };
+    return session;
+  } catch (error) {
+    throw requestError(error, "Could not finish sign-in. Please try again.");
+  }
 }
 const localBackend = new Proxy({}, {
   get: (_2, method) => typeof method === "string" && method !== "then" ? (...args) => localCall(method, args) : void 0
@@ -43682,6 +43737,7 @@ function LoadingSpinner({
     }
   );
 }
+const APP_RELEASE = "2026.12.03.1";
 const RAW = [];
 const VALID_WORDS = new Set(
   RAW.map((w2) => w2.toLowerCase()).filter(
@@ -44375,7 +44431,7 @@ function getBestState(guesses, letter) {
   return best;
 }
 function getKeyClass(state, disabled) {
-  const base = "flex min-w-0 items-center justify-center rounded-md font-display text-xs font-bold select-none transition-smooth cursor-pointer h-12 sm:h-14 sm:text-sm";
+  const base = "flex min-w-0 items-center justify-center rounded-md font-display text-xs font-bold select-none transition-[background-color,border-color,color,opacity,transform] duration-150 cursor-pointer h-12 sm:h-14 sm:text-sm";
   if (disabled) return `${base} opacity-40 cursor-not-allowed`;
   switch (state) {
     case TileState.correct:
@@ -46429,7 +46485,10 @@ function TileCell({
         "span",
         {
           className: "uppercase leading-none",
-          style: { fontSize: "1.1rem", fontWeight: 700 },
+          style: {
+            fontSize: "min(1.1rem, calc(var(--tile-size, 3rem) * 0.6))",
+            fontWeight: 700
+          },
           children: letter
         }
       )
@@ -46545,11 +46604,12 @@ function TileGrid({
 const button$1 = "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border px-4 py-2 font-semibold";
 function Challenges() {
   var _a2, _b2;
+  const { sessionToken } = useAuth();
   const navigate = useNavigate();
   const [length, setLength] = reactExports.useState(5);
   const [busy, setBusy] = reactExports.useState(false);
   const recent = useQuery({
-    queryKey: ["local-challenges"],
+    queryKey: ["local-challenges", sessionToken],
     queryFn: () => localCall("listChallenges"),
     retry: false,
     staleTime: 0
@@ -46564,7 +46624,10 @@ function Challenges() {
       });
     } catch (error) {
       ue.error(
-        error instanceof Error ? error.message : "Could not start challenge."
+        userErrorMessage(
+          error,
+          "Could not start this challenge. Please try again."
+        )
       );
     } finally {
       setBusy(false);
@@ -46669,13 +46732,16 @@ function Challenges() {
   ] });
 }
 function ChallengeRound() {
+  const { sessionToken } = useAuth();
   const { token } = useParams({ strict: false });
   const navigate = useNavigate();
   const client2 = useQueryClient();
   const [input, setInput] = reactExports.useState("");
   const [busy, setBusy] = reactExports.useState(false);
   const [error, setError] = reactExports.useState("");
-  const queryKey = ["local-challenge", token];
+  const requestVersion = reactExports.useRef(0);
+  const inFlight = reactExports.useRef(false);
+  const queryKey = ["local-challenge", sessionToken, token];
   const query = useQuery({
     queryKey,
     queryFn: () => localCall("challengeState", [token]),
@@ -46689,25 +46755,53 @@ function ChallengeRound() {
   reactExports.useEffect(() => {
     setInput("");
     setError("");
-  }, [token]);
+    setBusy(false);
+    inFlight.current = false;
+    requestVersion.current += 1;
+    return () => {
+      requestVersion.current += 1;
+    };
+  }, [token, sessionToken]);
+  reactExports.useEffect(() => {
+    var _a2;
+    const last2 = (_a2 = state == null ? void 0 : state.guesses.at(-1)) == null ? void 0 : _a2.word;
+    if (last2)
+      setInput(
+        (value) => value.toLowerCase() === last2.toLowerCase() ? "" : value
+      );
+  }, [state == null ? void 0 : state.guesses]);
   const onKey = (key) => {
-    if (!state || state.finished || busy) return;
-    if (key === "BACKSPACE") setInput((value) => value.slice(0, -1));
-    else if (key === "ENTER") {
+    if (!state || state.finished || busy || inFlight.current) return;
+    if (key === "BACKSPACE") {
+      setInput((value) => value.slice(0, -1));
+      setError("");
+    } else if (key === "ENTER") {
       if (input.length !== state.wordLength) {
         setError(`Enter ${state.wordLength} letters.`);
         return;
       }
       setBusy(true);
+      inFlight.current = true;
+      const version = requestVersion.current;
       setError("");
       void localCall("submitChallengeGuess", [token, input]).then((next) => {
+        if (version !== requestVersion.current) return;
         client2.setQueryData(queryKey, next);
         setInput("");
-      }).catch(
-        (reason) => setError(
-          reason instanceof Error ? reason.message : "Could not submit guess."
-        )
-      ).finally(() => setBusy(false));
+      }).catch((reason) => {
+        if (version !== requestVersion.current) return;
+        setError(
+          userErrorMessage(
+            reason,
+            "Could not confirm that guess. Check your connection and try again."
+          )
+        );
+        void client2.invalidateQueries({ queryKey });
+      }).finally(() => {
+        if (version !== requestVersion.current) return;
+        inFlight.current = false;
+        setBusy(false);
+      });
     } else if (/^[A-Z]$/.test(key)) {
       setInput(
         (value) => value.length < state.wordLength ? value + key : value
@@ -46727,7 +46821,10 @@ function ChallengeRound() {
   };
   if (query.isError)
     return /* @__PURE__ */ jsxRuntimeExports.jsxs("main", { className: "mx-auto max-w-xl space-y-4 p-6", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "alert", children: query.error instanceof Error ? query.error.message : "Could not load challenge." }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "alert", children: userErrorMessage(
+        query.error,
+        "Could not load this challenge. Please try again."
+      ) }),
       /* @__PURE__ */ jsxRuntimeExports.jsx(
         AppButton,
         {
@@ -46743,7 +46840,7 @@ function ChallengeRound() {
   return /* @__PURE__ */ jsxRuntimeExports.jsxs(
     "div",
     {
-      className: active ? "game-live flex flex-col bg-background" : "mx-auto w-full max-w-2xl px-4 py-5",
+      className: active ? "game-live challenge-live flex flex-col bg-background" : "mx-auto w-full max-w-2xl px-4 py-5",
       style: { "--word-length": state.wordLength },
       "data-ocid": "challenge.page",
       children: [
@@ -46770,7 +46867,7 @@ function ChallengeRound() {
           ] })
         ] }),
         active ? /* @__PURE__ */ jsxRuntimeExports.jsxs("main", { className: "game-main flex min-h-0 flex-1 flex-col items-center gap-2 px-3 py-3", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: state.kind === "daily" ? `${state.day} UTC · ${state.streak} day streak` : "Your board · Share your result when finished" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "challenge-meta shrink-0 text-xs text-muted-foreground", children: state.kind === "daily" ? `${state.day} UTC · ${state.streak} day streak` : "Your board · Share your result when finished" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "coop-board", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
             TileGrid,
             {
@@ -46780,7 +46877,15 @@ function ChallengeRound() {
               maxGuesses: 6
             }
           ) }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("output", { className: "block min-h-5 text-sm text-destructive", children: error }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "output",
+            {
+              className: "challenge-status flex h-10 w-full shrink-0 items-center justify-center overflow-hidden px-2 text-center text-sm text-destructive",
+              "aria-live": "polite",
+              "data-ocid": "challenge.status",
+              children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "line-clamp-2 break-words", children: error })
+            }
+          ),
           /* @__PURE__ */ jsxRuntimeExports.jsx(Keyboard, { guesses: state.guesses, onKey, disabled: busy })
         ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("main", { className: "space-y-5 py-5", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs("h2", { className: "text-2xl font-bold", children: [
@@ -60068,7 +60173,18 @@ function Lobby() {
           ]
         }
       ) }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-center text-xs text-muted-foreground/50 font-body pb-2", children: "Created by Terry Brutus" })
+      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-center text-xs text-muted-foreground/50 font-body pb-2", children: "Created by Terry Brutus" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "p",
+        {
+          className: "text-center text-xs text-muted-foreground",
+          "data-ocid": "app.release",
+          children: [
+            "Version ",
+            APP_RELEASE
+          ]
+        }
+      )
     ] }),
     inviteData && /* @__PURE__ */ jsxRuntimeExports.jsx(
       InviteModal,
@@ -77723,6 +77839,7 @@ function RootApp() {
     {
       className: "app-shell flex flex-col bg-background",
       "data-ocid": "app.shell",
+      "data-worduel-release": APP_RELEASE,
       children: [
         !loadingDone && /* @__PURE__ */ jsxRuntimeExports.jsx(LoadingScreen, { onDone: () => setLoadingDone(true) }),
         showModal && /* @__PURE__ */ jsxRuntimeExports.jsx(AuthModal, { onClose: () => setModalDismissed(true) }),
