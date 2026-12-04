@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { userErrorMessage } from "./lib/requestError";
 import "./index.css";
 
 interface ErrorBoundaryState {
@@ -29,17 +30,18 @@ class AppErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return (
         <div
+          className="app-shell"
+          data-ocid="app.crash"
           style={{
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            minHeight: "100dvh",
+            minHeight: 0,
             background: "#0f1117",
             color: "#f8fafc",
             flexDirection: "column",
             gap: "16px",
-            padding:
-              "calc(env(safe-area-inset-top, 0px) + 24px) calc(env(safe-area-inset-right, 0px) + 24px) calc(env(safe-area-inset-bottom, 0px) + 24px) calc(env(safe-area-inset-left, 0px) + 24px)",
+            padding: "24px",
             textAlign: "center",
             fontFamily: "system-ui, sans-serif",
           }}
@@ -70,7 +72,10 @@ class AppErrorBoundary extends React.Component<
                 fontFamily: "monospace",
               }}
             >
-              {this.state.error.message}
+              {userErrorMessage(
+                this.state.error,
+                "Please refresh Worduel to try again.",
+              )}
             </div>
           )}
           <button
