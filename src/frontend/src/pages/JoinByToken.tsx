@@ -6,12 +6,13 @@ import { LoadingSpinner } from "../components/LoadingSpinner";
 import { useAuth } from "../hooks/useAuth";
 import { inviteError } from "../lib/gameConnection";
 import { localBackend } from "../lib/localBackend";
+import { userErrorMessage } from "../lib/requestError";
 
 export default function JoinByToken() {
   const { joinToken } = useParams({ from: "/game/join/$joinToken" });
   const search = useSearch({ strict: false }) as Record<string, string>;
   const hint = search.gameId || null;
-  const { sessionToken } = useAuth();
+  const { sessionToken, retryConnection } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -39,9 +40,10 @@ export default function JoinByToken() {
           replace: true,
         });
       })
-      .catch(() => {
+      .catch((reason) => {
         window.clearTimeout(timer);
-        if (request.current === current) setError("connection");
+        if (request.current === current)
+          setError(userErrorMessage(reason, "connection"));
       });
     return () => {
       window.clearTimeout(timer);
@@ -49,6 +51,7 @@ export default function JoinByToken() {
     };
   }, [sessionToken, joinToken, hint, attempt, navigate]);
   const failure = error ? inviteError(error) : null;
+  const needsSession = Boolean(error?.toLowerCase().includes("session"));
   return (
     <main
       className="flex min-h-[var(--app-height)] flex-col items-center justify-center gap-5 bg-background px-6 text-center"
@@ -62,10 +65,13 @@ export default function JoinByToken() {
           </div>
           <AppButton
             className="btn-primary flex min-h-11 items-center gap-2 px-4"
-            onClick={() => setAttempt((value) => value + 1)}
+            onClick={() => {
+              if (needsSession) retryConnection();
+              else setAttempt((value) => value + 1);
+            }}
           >
             <RefreshCw size={16} />
-            Try again
+            {needsSession ? "Reconnect and join" : "Try again"}
           </AppButton>
           <AppButton
             className="flex min-h-11 items-center gap-2 px-4"

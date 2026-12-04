@@ -9,7 +9,7 @@ export function inviteError(message: string): {
     return {
       title: "Your session needs refreshing",
       detail:
-        "Refresh this page, then open the invite again. Your saved words stay on this device.",
+        "Reconnect to refresh your session and join this invitation. Your saved words stay on this device.",
     };
   if (text.includes("already_in_game") || text.includes("already in"))
     return {

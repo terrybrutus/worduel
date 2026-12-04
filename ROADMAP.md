@@ -1,5 +1,27 @@
 # WORDUEL Roadmap
 
+## Invitation Session Recovery: December 4, 2026
+
+UI release `2026.12.04.2` includes the safe viewport below and repairs expired
+session recovery on private invitations. Previously, Try again reused the same
+rejected session. Reconnect and join now invokes the existing auth reconnect
+flow while retaining the invitation URL. Session exceptions use the safe error
+formatter instead of being misreported as generic connection failures. Guest
+words remain in local storage and carry to the renewed guest as before; no
+invitation bypass, new authentication service or backend state change was added.
+
+`tools/fresh-invite-test.cjs` verifies the actual QR-dialog link in a brand-new
+browser with no pre-created guest, separate player identity, joining, a submitted
+guess, refresh, and idempotent reopening. A genuinely revoked local test session
+reproduced the broken retry before this fix; reconnect now joins the intended
+game and preserves saved words. Run against the real local native backend.
+With WORDUEL_TEST_LIVE=1, only the non-destructive normal invitation scenario
+runs; it passed on https://worduel-pqp.caffeine.xyz using two isolated test guests.
+That URL currently serves an older frontend without the release marker or safe
+viewport. This was a browser-opened QR destination, not a physical-camera scan,
+and does not establish the cause of the earlier reported failure. Import the
+latest main and confirm its footer release before further live testing.
+
 ## Global Safe Viewport: December 4, 2026
 
 UI release `2026.12.04.1` replaces scrolling page padding with a fixed, clipped

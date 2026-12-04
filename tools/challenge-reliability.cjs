@@ -27,7 +27,7 @@ fs.mkdirSync(output,{recursive:true});
    await page.locator('[aria-label="Loading Worduel"]').waitFor({state:'hidden'});
   };
   await page.goto(origin+'/lobby');await loaded();
-  assert.equal(await page.locator('[data-ocid="app.shell"]').getAttribute('data-worduel-release'),'2026.12.04.1');
+  assert.equal(await page.locator('[data-ocid="app.shell"]').getAttribute('data-worduel-release'),'2026.12.04.2');
   const sizes=[['iphone',390,844,59,34,0],['small',320,568,20,0,0],['desktop',1440,900,0,0,0],['landscape',844,390,0,21,59]];
   const configure=async(size)=>{
    const [,width,height,top,bottom,side]=size;
