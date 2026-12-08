@@ -24,6 +24,11 @@ export function useTheme() {
 
   // Sync across tabs
   useEffect(() => {
+    const onLocal = () =>
+      setThemeState(
+        localStorage.getItem(THEME_STORAGE_KEY) === "light" ? "light" : "dark",
+      );
+    window.addEventListener("worduel-theme-change", onLocal);
     const onStorage = (e: StorageEvent) => {
       if (
         e.key === THEME_STORAGE_KEY &&
@@ -33,15 +38,17 @@ export function useTheme() {
       }
     };
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("worduel-theme-change", onLocal);
+    };
   }, []);
 
   const toggleTheme = () => {
-    setThemeState((prev) => {
-      const next: Theme = prev === "dark" ? "light" : "dark";
-      localStorage.setItem(THEME_STORAGE_KEY, next);
-      return next;
-    });
+    const next: Theme = theme === "dark" ? "light" : "dark";
+    localStorage.setItem(THEME_STORAGE_KEY, next);
+    setThemeState(next);
+    window.dispatchEvent(new Event("worduel-theme-change"));
   };
 
   return { theme, toggleTheme };

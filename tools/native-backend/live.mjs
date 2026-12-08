@@ -54,7 +54,18 @@ try {
     // Snapshot loading consumes the local replica's heap-delta allowance.
     // Advance its simulated clock before upgrading instead of disabling limits.
     await pic.advanceTime(120000); await pic.tick(2);
-    if(previous.buildHash !== buildHash) await pic.upgradeCanister({canisterId,wasm,sender,upgradeModeOptions:{skip_pre_upgrade:[],wasm_memory_persistence:[{keep:null}]}});
+    if(previous.buildHash !== buildHash) {
+      for(let attempt=0;;attempt++) {
+        try {
+          await pic.upgradeCanister({canisterId,wasm,sender,upgradeModeOptions:{skip_pre_upgrade:[],wasm_memory_persistence:[{keep:null}]}});
+          break;
+        } catch(error) {
+          if(attempt>=3 || !/heap delta rate limited|CanisterHeapDeltaRateLimited/.test(error.message)) throw error;
+          // Snapshot restoration can exhaust the replica's rolling heap allowance.
+          await pic.advanceTime(600000); await pic.tick(5);
+        }
+      }
+    }
     await pic.updateCanisterSettings({canisterId,sender,controllers:[sender],environmentVariables});
   } else await pic.installCode({canisterId,wasm,sender});
   await importCache(pic,canisterId,sender,root);

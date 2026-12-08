@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { GameMode, type Guess } from "../backend";
 import { AppButton } from "../components/AppButton";
+import { GamePreferences } from "../components/GamePreferences";
 import { Keyboard } from "../components/Keyboard";
 import { LearningRecap } from "../components/LearningRecap";
 import { TileGrid } from "../components/TileGrid";
@@ -21,6 +22,7 @@ import {
   challengeDay,
   challengeProgress,
   dailyResetLabel,
+  isDailyExpired,
   nextDailyReset,
 } from "../lib/challengePresentation";
 import { localCall, localInviteOrigin } from "../lib/localBackend";
@@ -209,7 +211,7 @@ export function Challenges() {
           <section className="space-y-2 border-t border-border pt-4">
             <h2 className="font-semibold">Your recent puzzles</h2>
             {recent.data?.map((challenge) => {
-              const progress = challengeProgress(challenge);
+              const progress = challengeProgress(challenge, now);
               return (
                 <AppButton
                   key={challenge.id}
@@ -233,7 +235,17 @@ export function Challenges() {
                       {challengeDateLabel(challenge.day)}
                     </span>
                     <span className="block text-xs font-normal">
-                      {progress.status} · {progress.guesses}
+                      <span
+                        className={`rounded-sm border px-1.5 py-0.5 ${progress.status === "Expired" ? "border-destructive/40 text-destructive" : progress.status === "Solved" ? "border-green-600/40 text-green-600" : progress.status === "In progress" ? "border-primary/40 text-primary" : "border-border text-muted-foreground"}`}
+                      >
+                        {progress.status}
+                      </span>{" "}
+                      · {progress.guesses}
+                      {progress.status === "Expired" && (
+                        <span className="mt-1 block text-muted-foreground">
+                          Daily deadline passed
+                        </span>
+                      )}
                     </span>
                   </span>
                   <span className="inline-flex shrink-0 items-center gap-1 text-xs">
@@ -268,6 +280,12 @@ export function ChallengeRound() {
     refetchInterval: (query) => (query.state.data?.finished ? 3000 : false),
   });
   const state = query.data;
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const expired = Boolean(state && isDailyExpired(state, now));
   // biome-ignore lint/correctness/useExhaustiveDependencies: A different challenge must clear the previous input and error.
   useEffect(() => {
     setInput("");
@@ -287,7 +305,14 @@ export function ChallengeRound() {
       );
   }, [state?.guesses]);
   const onKey = (key: string) => {
-    if (!state || state.finished || busy || inFlight.current) return;
+    if (
+      !state ||
+      state.finished ||
+      isDailyExpired(state) ||
+      busy ||
+      inFlight.current
+    )
+      return;
     if (key === "BACKSPACE") {
       setInput((value) => value.slice(0, -1));
       setError("");
@@ -359,7 +384,7 @@ export function ChallengeRound() {
     return (
       <output className="block p-6 text-center">Loading challenge...</output>
     );
-  const active = !state.finished;
+  const active = !state.finished && !expired;
   return (
     <div
       className={
@@ -378,15 +403,36 @@ export function ChallengeRound() {
         >
           <ArrowLeft size={16} />
         </AppButton>
-        <h1 className="text-sm font-semibold">
+        <h1 className="min-w-0 flex-1 text-center text-xs font-semibold sm:text-sm">
           {state.kind === "daily" ? "Daily puzzle" : "Friend challenge"} ·{" "}
           {state.wordLength} letters
         </h1>
         <span className="text-xs text-muted-foreground">
           {state.guesses.length} of 6 guesses
         </span>
+        <GamePreferences />
       </header>
-      {active ? (
+      {expired ? (
+        <main className="space-y-4 py-5" data-ocid="challenge.expired">
+          <h2 className="text-xl font-bold">Daily puzzle expired</h2>
+          <p className="text-sm text-muted-foreground">
+            {challengeDateLabel(state.day)} · The next daily puzzle has opened.
+            This unfinished puzzle is closed.
+          </p>
+          <TileGrid
+            wordLength={state.wordLength}
+            guesses={state.guesses}
+            currentInput=""
+            maxGuesses={6}
+          />
+          <AppButton
+            className={button}
+            onClick={() => void navigate({ to: "/challenges" })}
+          >
+            Back to daily puzzles
+          </AppButton>
+        </main>
+      ) : active ? (
         <main className="game-main flex min-h-0 flex-1 flex-col items-center gap-2 px-3 py-3">
           <p className="challenge-meta shrink-0 text-xs text-muted-foreground">
             {state.kind === "daily"
@@ -406,7 +452,11 @@ export function ChallengeRound() {
             aria-live="polite"
             data-ocid="challenge.status"
           >
-            <span className="line-clamp-2 break-words">{error}</span>
+            <span
+              className={`line-clamp-2 break-words ${!error ? "text-muted-foreground" : ""}`}
+            >
+              {error || (busy ? "Checking guess..." : "")}
+            </span>
           </output>
           <Keyboard guesses={state.guesses} onKey={onKey} disabled={busy} />
         </main>

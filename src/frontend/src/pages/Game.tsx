@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { GameMode, PlayerOutcome, type TileState } from "../backend";
 import type { Guess } from "../backend";
 import { AppButton } from "../components/AppButton";
+import { GamePreferences } from "../components/GamePreferences";
 import {
   Keyboard,
   playInvalidSound,
@@ -1126,6 +1127,7 @@ export default function Game() {
 
       {/* Header */}
       <header className="game-header bg-card border-b border-border px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <GamePreferences />
         <AppButton
           type="button"
           className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors duration-200 font-body text-sm"

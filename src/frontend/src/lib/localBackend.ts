@@ -2,6 +2,8 @@ import { Actor, HttpAgent, type Identity } from "@icp-sdk/core/agent";
 import type { IDL } from "@icp-sdk/core/candid";
 import type { CreateGameResult, GameMode, backendInterface } from "../backend";
 import { SESSION_KEY } from "../types";
+import { LONGER_GUESSES } from "./longerWords";
+import { PRACTICE_GUESSES } from "./practiceDictionary";
 import { readWithDeadline } from "./readDeadline";
 import { requestError } from "./requestError";
 
@@ -20,6 +22,7 @@ export function localGuest(): LocalGuest | null {
   }
 }
 interface NativeService {
+  validateGuessWord: (word: string) => Promise<boolean>;
   getWordBank: (
     token: string,
   ) => Promise<{ revision: bigint; payload: string }>;
@@ -43,6 +46,7 @@ interface NativeService {
 }
 const idlFactory: IDL.InterfaceFactory = ({ IDL }) =>
   IDL.Service({
+    validateGuessWord: IDL.Func([IDL.Text], [IDL.Bool], ["query"]),
     getWordBank: IDL.Func(
       [IDL.Text],
       [IDL.Record({ revision: IDL.Nat, payload: IDL.Text })],
@@ -183,6 +187,23 @@ async function performLocalCall<T>(
     return (await response.json()) as T;
   }
   const token = localGuest()?.token ?? localStorage.getItem(SESSION_KEY) ?? "";
+  if (method === "submitGuess" || method === "submitChallengeGuess") {
+    const word = String(
+      args[method === "submitGuess" ? 2 : 1] ?? "",
+    ).toLowerCase();
+    if (!PRACTICE_GUESSES.has(word) && !LONGER_GUESSES.has(word)) {
+      let accepted: boolean | undefined;
+      try {
+        accepted = await readWithDeadline(
+          async () => (await nativeActor()).validateGuessWord(word),
+          1500,
+        );
+      } catch {
+        /* An unavailable query must not reject custom words. The update still validates. */
+      }
+      if (accepted === false) throw new Error("Not in the word list");
+    }
+  }
   if (method === "wordBankGet" || method === "wordBankPut") {
     const actor = await nativeActor();
     const bank =

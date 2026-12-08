@@ -47,6 +47,22 @@ try {
     assert.ok(Array.isArray(opponents[0]) && opponents[0][0]===b.username,JSON.stringify(opponents));
   }
   assert.equal((await call(a.token,'listChallenges')).length,6);
+  const oldDaily=await call(a.token,'dailyChallenge',[5]);
+  let finishedDaily=await call(a.token,'dailyChallenge',[6]);
+  for(const word of ['planet','garden','bridge','silver','castle','stream']) {
+    if(finishedDaily.finished) break;
+    finishedDaily=await call(a.token,'submitChallengeGuess',[finishedDaily.id,word]);
+  }
+  assert(finishedDaily.finished && finishedDaily.answer);
+  const openReplay=await call(a.token,'createReplay',[7]);
+  await pic.advanceTime(86400000); await pic.tick(2);
+  await assert.rejects(call(a.token,'submitChallengeGuess',[oldDaily.id,'banks']),/Daily challenge expired/);
+  assert.equal((await call(a.token,'challengeState',[oldDaily.id])).guesses.length,0);
+  assert.equal((await call(a.token,'challengeState',[oldDaily.id])).answer,null);
+  assert.equal((await call(a.token,'challengeState',[finishedDaily.id])).answer,finishedDaily.answer);
+  assert.equal((await call(a.token,'submitChallengeGuess',[openReplay.id,'library'])).guesses.length,1);
+  assert.notEqual((await call(a.token,'dailyChallenge',[5])).id,oldDaily.id);
+  console.log('PASS: UTC day rollover closes unfinished daily submissions, retains their private board and leaves friend challenges playable.');
   const bank=await call(a.token,'wordBankGet');
   assert.equal(bank.revision,0);
   await call(a.token,'wordBankPut',[0,JSON.stringify([{word:'planet',definition:'A world orbiting a star.'}])]);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { TileState } from "../backend";
 import type { Guess } from "../backend";
 import { triggerHaptic, useHapticEnabled } from "../hooks/useHapticEnabled";
@@ -43,7 +43,7 @@ function getKeyClass(state: TileState | null, disabled: boolean): string {
     case TileState.present:
       return `${base} tile-present`;
     case TileState.absent:
-      return `${base} tile-absent opacity-60`;
+      return `${base} tile-absent`;
     default:
       return `${base} bg-muted text-foreground hover:bg-muted/70 active:scale-95`;
   }
@@ -177,6 +177,24 @@ function KeyButton({
 }: KeyButtonProps) {
   const isWide = label === "ENTER" || label === "BACKSPACE";
   const displayLabel = label === "BACKSPACE" ? "DEL" : label;
+  const repeat = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const press = useRef<() => void>(() => {});
+  const stopRepeat = useCallback(() => {
+    if (repeat.current !== null) clearTimeout(repeat.current);
+    repeat.current = null;
+  }, []);
+  useEffect(() => {
+    if (disabled) stopRepeat();
+    return stopRepeat;
+  }, [disabled, stopRepeat]);
+  useEffect(() => {
+    window.addEventListener("blur", stopRepeat);
+    document.addEventListener("visibilitychange", stopRepeat);
+    return () => {
+      window.removeEventListener("blur", stopRepeat);
+      document.removeEventListener("visibilitychange", stopRepeat);
+    };
+  }, [stopRepeat]);
 
   const handlePress = () => {
     if (disabled) return;
@@ -184,14 +202,35 @@ function KeyButton({
     if (soundEnabled) playClickSound();
     onPress(label);
   };
+  press.current = handlePress;
 
   return (
     <button
       type="button"
       className={`${getKeyClass(state, disabled)} ${isWide ? "flex-[1.45] px-1 sm:px-3" : "flex-1"}`}
       onPointerDown={(e) => {
+        if (e.button !== 0 || disabled) return;
         e.preventDefault();
+        stopRepeat();
+        e.currentTarget.setPointerCapture(e.pointerId);
         handlePress();
+        if (label === "BACKSPACE") {
+          const tick = () => {
+            press.current();
+            repeat.current = setTimeout(tick, 65);
+          };
+          repeat.current = setTimeout(tick, 320);
+        }
+      }}
+      onPointerUp={stopRepeat}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+      }}
+      onPointerCancel={stopRepeat}
+      onLostPointerCapture={stopRepeat}
+      onContextMenu={(event) => event.preventDefault()}
+      onClick={(event) => {
+        if (event.detail === 0) handlePress();
       }}
       disabled={disabled}
       aria-label={label}

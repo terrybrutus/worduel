@@ -55,6 +55,7 @@ import {
   usePublicGames,
 } from "../hooks/useBackend";
 import { useHapticEnabled } from "../hooks/useHapticEnabled";
+import { useSoundEnabled } from "../hooks/useSoundEnabled";
 import { useTheme } from "../hooks/useTheme";
 import {
   friendOrigin,
@@ -63,22 +64,7 @@ import {
 } from "../lib/localBackend";
 import { LOCAL_PREVIEW } from "../lib/localPreview";
 import { APP_RELEASE } from "../lib/release";
-import { SOUND_KEY, isGameStatus } from "../types";
-
-// ─── Sound toggle
-function useSoundToggle() {
-  const [enabled, setEnabled] = useState(() => {
-    const stored = localStorage.getItem(SOUND_KEY);
-    return stored === null ? true : stored === "true";
-  });
-  const toggle = () =>
-    setEnabled((prev) => {
-      const next = !prev;
-      localStorage.setItem(SOUND_KEY, String(next));
-      return next;
-    });
-  return { soundEnabled: enabled, toggleSound: toggle };
-}
+import { isGameStatus } from "../types";
 
 // ─── Clipboard helper — synchronous-first for iOS Safari
 // Must be called directly in a click handler (no await before the call).
@@ -557,7 +543,7 @@ type LobbyMode = null | "new" | "join";
 export default function Lobby() {
   const navigate = useNavigate();
   const { user, sessionToken, isAdmin, logout, accountNotice } = useAuth();
-  const { soundEnabled, toggleSound } = useSoundToggle();
+  const { soundEnabled, toggleSound } = useSoundEnabled();
   const { theme, toggleTheme } = useTheme();
   const { hapticEnabled, toggleHaptic, supportsVibration } = useHapticEnabled();
 

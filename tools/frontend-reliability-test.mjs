@@ -31,7 +31,7 @@ assert(!safe.message.includes('canary'));
 assert.equal(userErrorMessage(new Error('unrecognized private-canary payload')),'Worduel could not complete that request. Please try again.');
 assert.equal(userErrorMessage(new Error('Invalid or expired session')),'Your session expired. Refresh Worduel or sign in again.');
 console.log('PASS oversized replica errors never reach user-facing messages; validation/session errors remain actionable.');
-const {challengeDay,challengeDateLabel,challengeProgress,nextDailyReset,dailyResetLabel} = await load('challengePresentation');
+const {challengeDay,challengeDateLabel,challengeProgress,nextDailyReset,dailyResetLabel,isDailyExpired} = await load('challengePresentation');
 const date = new Date('2026-12-08T00:00:00Z');
 assert.equal(challengeDay(String(date.getTime()/86400000)).toISOString(),date.toISOString());
 assert.equal(challengeDay('2026-12-08').toISOString(),date.toISOString());
@@ -52,6 +52,13 @@ try {
  assert(dailyResetLabel(nextDailyReset(winter),winter).startsWith('Today at '));
  const evening=new Date('2026-12-08T01:00:00Z');
  assert(dailyResetLabel(nextDailyReset(evening),evening).startsWith('Tomorrow at '));
- assert.equal(challengeDateLabel('2026-12-08'),new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'}).format(date));
+ assert.equal(challengeDateLabel('2026-12-08'),'Dec. 8th, 2026');
+ for(const [n,suffix] of [[1,'st'],[2,'nd'],[3,'rd'],[11,'th'],[12,'th'],[13,'th'],[21,'st'],[22,'nd'],[23,'rd'],[31,'st']]) assert(challengeDateLabel('2026-12-'+String(n).padStart(2,'0')).includes(n+suffix));
+ const expired={kind:'daily',day:'2026-12-08',finished:false,solved:false,guesses:[]};
+ assert(!isDailyExpired(expired,new Date('2026-12-08T23:59:59Z')));
+ assert(isDailyExpired(expired,new Date('2026-12-09T00:00:00Z')));
+ assert.equal(challengeProgress(expired,new Date('2026-12-09T00:00:00Z')).status,'Expired');
+ assert(!isDailyExpired({...expired,finished:true},new Date('2026-12-09T00:00:00Z')));
+ assert(!isDailyExpired({...expired,kind:'replay'},new Date('2026-12-09T00:00:00Z')));
 } finally { if(oldZone===undefined) delete process.env.TZ; else process.env.TZ=oldZone; }
 console.log('PASS challenge history dates/progress/actions and local daily-reset dates, including DST and year rollover.');

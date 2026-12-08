@@ -9,21 +9,26 @@ export function useSoundEnabled() {
   });
 
   useEffect(() => {
+    const onLocal = () =>
+      setSoundEnabled(localStorage.getItem(SOUND_STORAGE_KEY) !== "false");
+    window.addEventListener("worduel-sound-change", onLocal);
     const onStorage = (e: StorageEvent) => {
       if (e.key === SOUND_STORAGE_KEY) {
         setSoundEnabled(e.newValue !== "false");
       }
     };
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("worduel-sound-change", onLocal);
+    };
   }, []);
 
   const toggleSound = () => {
-    setSoundEnabled((prev) => {
-      const next = !prev;
-      localStorage.setItem(SOUND_STORAGE_KEY, next ? "true" : "false");
-      return next;
-    });
+    const next = !soundEnabled;
+    localStorage.setItem(SOUND_STORAGE_KEY, next ? "true" : "false");
+    setSoundEnabled(next);
+    window.dispatchEvent(new Event("worduel-sound-change"));
   };
 
   return { soundEnabled, toggleSound };
