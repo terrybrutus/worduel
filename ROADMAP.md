@@ -1,5 +1,43 @@
 # WORDUEL Roadmap
 
+## Gameplay Comfort And Daily Deadlines: December 8, 2026
+
+UI release `2026.12.08.2` enlarges tile lettering, mobile key labels/heights and
+the board's usable width without removing the safe viewport. A shared in-game
+settings popover exposes light/dark mode and sound in daily, friend, multiplayer
+and practice screens. Feedback uses familiar green/yellow/gray palettes, with
+white light-mode backgrounds; branding accents remain separate. Theme/sound
+preferences persist and synchronize immediately between mounted controls and the
+keyboard, including the lobby's shared sound hook.
+
+Delete repeats after a short hold, one character per 65ms, and stops on release,
+pointer cancellation, capture loss, blur, hidden document, disable or unmount.
+Single taps and keyboard/assistive activation remain single actions. Tile text
+is no longer capped at 1.1rem. Small/landscape geometry remains constrained.
+
+Unfamiliar guesses use the backend's existing read-only validateGuessWord query
+before committing an update, avoiding consensus-update latency for rejected words.
+The complete embedded guess sets skip unnecessary queries for known words. A
+failed/timed-out query falls back to authoritative update validation rather than
+rejecting custom words; no permissive fallback or AI-based word validity was added.
+The challenge feedback band displays Checking guess while awaiting a reply.
+
+Unfinished dailies close at the next UTC day on both client and server. History
+shows an explicit Expired status and deadline explanation; old boards become
+read-only, without revealing an unfinished answer. Completed results remain
+viewable; friend challenges retain their 30-day policy. Dates use the requested
+ordinal format, such as Dec. 8th, 2026, including correct 11th/12th/13th suffixes.
+
+Verification includes Caffeine import preflight/stable compatibility, native
+clock-advance deadline tests, ordinal/DST/error helper tests, mobile settings/
+palette/persistence/repeat-delete tests, a deliberately delayed-update test for
+fast invalid-word rejection, history/expired-screen UI fixtures, multiplayer
+reconnect/rematch tests and giant-error/small-screen regressions. Local restore
+hit a transient replica heap-rate limit; a bounded cooldown retry now preserves
+and upgrades the saved snapshot instead of deleting it. No new services or
+published credentials. Browser safe-area checks simulate insets, not a physical
+iPhone/PWA installation.
+
 ## Clear Challenge Choices: December 8, 2026
 
 UI release `2026.12.08.1` reserves selected styling for the 5/6/7-letter setting.

@@ -9,14 +9,41 @@ export function challengeDay(day: string): Date | null {
 
 export function challengeDateLabel(day: string): string {
   const date = challengeDay(day);
-  return date
-    ? new Intl.DateTimeFormat(undefined, {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        timeZone: "UTC",
-      }).format(date)
-    : "Date unavailable";
+  if (!date) return "Date unavailable";
+  const n = date.getUTCDate();
+  const suffix =
+    n % 100 >= 11 && n % 100 <= 13
+      ? "th"
+      : (({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ??
+        "th");
+  const months = [
+    "Jan.",
+    "Feb.",
+    "Mar.",
+    "Apr.",
+    "May",
+    "Jun.",
+    "Jul.",
+    "Aug.",
+    "Sep.",
+    "Oct.",
+    "Nov.",
+    "Dec.",
+  ];
+  return `${months[date.getUTCMonth()]} ${n}${suffix}, ${date.getUTCFullYear()}`;
+}
+
+export function isDailyExpired(
+  challenge: { kind?: string; day?: string; finished: boolean },
+  now = new Date(),
+): boolean {
+  const date = challenge.day ? challengeDay(challenge.day) : null;
+  return (
+    !challenge.finished &&
+    challenge.kind === "daily" &&
+    date !== null &&
+    date.getTime() + 86400000 <= now.getTime()
+  );
 }
 
 export function nextDailyReset(now: Date): Date {
@@ -36,25 +63,34 @@ export function dailyResetLabel(reset: Date, now: Date): string {
   return `${day} at ${time}`;
 }
 
-export function challengeProgress(challenge: {
-  finished: boolean;
-  solved: boolean;
-  guesses: unknown[];
-}): { status: string; action: string; guesses: string } {
+export function challengeProgress(
+  challenge: {
+    finished: boolean;
+    solved: boolean;
+    guesses: unknown[];
+    kind?: string;
+    day?: string;
+  },
+  now = new Date(),
+): { status: string; action: string; guesses: string } {
   const count = challenge.guesses.length;
   return {
-    status: challenge.finished
-      ? challenge.solved
-        ? "Solved"
-        : "Not solved"
-      : count > 0
-        ? "In progress"
-        : "Not started",
-    action: challenge.finished
-      ? "View results"
-      : count > 0
-        ? "Continue"
-        : "Start",
+    status: isDailyExpired(challenge, now)
+      ? "Expired"
+      : challenge.finished
+        ? challenge.solved
+          ? "Solved"
+          : "Not solved"
+        : count > 0
+          ? "In progress"
+          : "Not started",
+    action: isDailyExpired(challenge, now)
+      ? "View puzzle"
+      : challenge.finished
+        ? "View results"
+        : count > 0
+          ? "Continue"
+          : "Start",
     guesses: `${count} of 6 guesses used`,
   };
 }

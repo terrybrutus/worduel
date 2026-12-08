@@ -120,7 +120,7 @@
 
   /* ── Light mode ─────────────────────────────────────────────────────────── */
   .light {
-    --background: 0.97 0.005 250;
+    --background: 1 0 0;
     --foreground: 0.15 0.01 250;
     --card: 1 0 0;
     --card-foreground: 0.15 0.01 250;
@@ -280,19 +280,19 @@
     @apply w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center rounded-md border-2 font-display font-bold text-xl select-none transition-all duration-200;
   }
   .tile-correct {
-    background-color: oklch(var(--tile-correct));
-    border-color: oklch(var(--tile-correct));
-    @apply text-foreground;
+    background-color: var(--feedback-correct, #538d4e);
+    border-color: var(--feedback-correct, #538d4e);
+    color: #ffffff;
   }
   .tile-present {
-    background-color: oklch(var(--tile-present));
-    border-color: oklch(var(--tile-present));
-    @apply text-foreground;
+    background-color: var(--feedback-present, #b59f3b);
+    border-color: var(--feedback-present, #b59f3b);
+    color: #ffffff;
   }
   .tile-absent {
-    background-color: oklch(var(--tile-absent));
-    border-color: oklch(var(--tile-absent));
-    @apply text-muted-foreground;
+    background-color: var(--feedback-absent, #3a3a3c);
+    border-color: var(--feedback-absent, #3a3a3c);
+    color: #ffffff;
   }
   .tile-empty {
     background-color: oklch(var(--card));
@@ -523,6 +523,25 @@
 }
 
 /* The safe frame clips all painting, including scrolling pages and fixed portals. */
+.light {
+  --feedback-correct: #6aaa64;
+  --feedback-present: #c9b458;
+  --feedback-absent: #787c7e;
+}
+.dark {
+  --feedback-correct: #538d4e;
+  --feedback-present: #b59f3b;
+  --feedback-absent: #3a3a3c;
+}
+[data-ocid="game.keyboard"] button {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  font-size: 18px;
+}
+[data-ocid="game.keyboard"] button[data-ocid="game.key_enter"],
+[data-ocid="game.keyboard"] button[data-ocid="game.key_backspace"] {
+  font-size: 12px;
+}
 @supports (height: 100dvh) {
   :root {
     --viewport-height: 100dvh;
@@ -690,7 +709,7 @@ body {
   --tile-size: min(
     76px,
     calc((100cqh - 28px) / 6),
-    calc((100cqw - 60px) / var(--word-length) - 4px)
+    calc((100cqw - 16px) / var(--word-length) - 4px)
   ) !important;
 }
 .game-live [data-ocid="game.coop_turn_indicator"] {
@@ -760,7 +779,7 @@ body {
     width: 100%;
   }
   .game-live [data-ocid="game.keyboard"] button {
-    height: 44px;
+    height: clamp(44px, 8dvh, 64px);
   }
   .game-live [data-ocid="game.keyboard"] {
     gap: 5px;

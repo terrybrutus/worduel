@@ -72,6 +72,7 @@ mixin(challenges : Map.Map<Text,Types.Challenge>, accounts : Map.Map<Text,Auth.P
       c.runs.add(name,fresh);
     };
     if (method == "submitChallengeGuess") {
+      if (c.kind == "daily" and c.day != dayNow()) throw Error.reject("Daily challenge expired");
       let run = switch (c.runs.get(name)) { case (?r) r; case null throw Error.reject("Run not found") };
       if (run.completed != null) throw Error.reject("This round is finished");
       let word = Wire.text(args,1).toLower();

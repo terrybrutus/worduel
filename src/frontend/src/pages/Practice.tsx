@@ -3,6 +3,7 @@ import { ArrowLeft, BookOpen, RotateCcw, Trophy, UserPlus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { type Guess, TileState } from "../backend";
 import { AppButton } from "../components/AppButton";
+import { GamePreferences } from "../components/GamePreferences";
 import {
   Keyboard,
   playInvalidSound,
@@ -346,6 +347,7 @@ export default function Practice() {
     >
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 sm:gap-5">
         <header className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <GamePreferences />
           <AppButton
             type="button"
             onClick={() => void navigate({ to: "/lobby" })}

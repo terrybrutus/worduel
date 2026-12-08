@@ -1,0 +1,73 @@
+const {chromium}=require(process.env.WORDUEL_PLAYWRIGHT_MODULE || 'playwright');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const origin='http://localhost:43992';
+(async()=>{
+ const browser=await chromium.launch({headless:true,channel:'msedge'});
+ try {
+  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  await context.addInitScript(()=>{
+   window.__sounds=0;
+   window.AudioContext=class {currentTime=0;destination={};createOscillator(){window.__sounds++;return {connect(){},type:'',frequency:{setValueAtTime(){},exponentialRampToValueAtTime(){}},start(){},stop(){}};}createGain(){return{connect(){},gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}}};}};
+   document.addEventListener('DOMContentLoaded',()=>{document.documentElement.style.setProperty('--safe-top','59px');document.documentElement.style.setProperty('--safe-bottom','34px');});
+  });
+  let delay=false;
+  await context.route('**/src/lib/localBackend.ts*',async route=>{
+   const response=await route.fetch();
+   const body=(await response.text()).replace(/(async function performLocalCall\([^)]*\)\s*\{)/,'$1 if(window.__qaExpired && (method === "challengeState" || method === "listChallenges")) {const view={id:"qa-expired",kind:"daily",day:new Date(Date.now()-86400000).toISOString().slice(0,10),wordLength:7,guesses:[],finished:false,solved:false,streak:0,scores:[]};return method === "listChallenges" ? [view] : view;}');
+   assert(body.includes('__qaExpired'));await route.fulfill({response,body,contentType:'application/javascript'});
+  });
+  await context.route('**/api/**',async route=>{if(delay && /\/call$/.test(route.request().url())) await new Promise(resolve=>setTimeout(resolve,4000));await route.continue();});
+  const page=await context.newPage();
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  const call=(method,args=[])=>page.evaluate(async({method,args})=>(await import('/src/lib/localBackend.ts')).localCall(method,args),{method,args});
+  await page.goto(origin+'/lobby');await page.locator('[data-ocid="lobby.page"]').waitFor({timeout:45000});
+  const round=await call('createReplay',[7]);
+  await page.goto(origin+'/challenge/'+round.id);await page.locator('[data-ocid="game.keyboard"]').waitFor();
+  await page.locator('[aria-label="Loading Worduel"]').waitFor({state:'hidden'});
+  delay=true;const start=Date.now();
+  await page.keyboard.type('dooping');await page.keyboard.press('Enter');
+  await page.getByText('Not in the word list. Try another word.',{exact:true}).waitFor({timeout:2500});
+  assert(Date.now()-start<2500,'invalid word avoids the deliberately slow update path');delay=false;
+  const letters=()=>page.locator('.tile-input-active').count();
+  assert.equal(await letters(),7);
+  const del=page.locator('[data-ocid="game.key_backspace"]');const box=await del.boundingBox();
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.waitForTimeout(520);
+  assert(await letters()<4,'holding Delete repeats quickly');await page.mouse.up();
+  await page.keyboard.type('AB');const count=await letters();await page.waitForTimeout(250);assert.equal(await letters(),count,'release stops repeat');
+  await page.mouse.down();await del.dispatchEvent('pointercancel');await page.mouse.up();const cancelled=await letters();await page.waitForTimeout(400);assert.equal(await letters(),cancelled,'cancel stops repeat');
+  await page.locator('[data-ocid="game.settings_button"]').click();
+  await page.getByRole('switch',{name:'Light mode',exact:true}).click();
+  assert(await page.locator('html').evaluate(el=>el.classList.contains('light')));
+  await page.getByRole('switch',{name:'Sound',exact:true}).click();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('__worduel_sound__')),'false');
+  await page.evaluate(()=>{window.__sounds=0;});
+  await page.keyboard.press('Escape');await page.locator('[data-ocid="game.key_q"]').click();
+  assert.equal(await page.evaluate(()=>window.__sounds),0,'muting reaches the already-mounted keyboard');
+  const colors=await page.evaluate(()=>['correct','present','absent'].map(state=>{
+   const el=document.createElement('div');el.className='tile-'+state;document.getElementById('app-overlays').append(el);const color=getComputedStyle(el).backgroundColor;el.remove();return color;
+  }));
+  assert.deepEqual(colors,['rgb(106, 170, 100)','rgb(201, 180, 88)','rgb(120, 124, 126)']);
+  const key=page.locator('[data-ocid="game.key_q"]');assert((await key.boundingBox()).height>=60);
+  assert(parseFloat(await key.evaluate(el=>getComputedStyle(el).fontSize))>=18);
+  assert(parseFloat(await page.locator('.tile-input-active span').first().evaluate(el=>getComputedStyle(el).fontSize))>20);
+  await page.screenshot({path:path.resolve(__dirname,'../.worduel-native/qa/game-comfort-light.png')});
+  await page.reload();await page.locator('[data-ocid="game.keyboard"]').waitFor();await page.locator('[aria-label="Loading Worduel"]').waitFor({state:'hidden'});
+  assert(await page.locator('html').evaluate(el=>el.classList.contains('light')));
+  await page.locator('[data-ocid="game.settings_button"]').click();
+  assert.equal(await page.getByRole('switch',{name:'Sound',exact:true}).getAttribute('aria-checked'),'false');
+  await page.getByRole('switch',{name:'Sound',exact:true}).click();await page.getByRole('switch',{name:'Light mode',exact:true}).click();await page.keyboard.press('Escape');
+  await page.locator('[data-ocid="game.key_a"]').click();assert((await page.evaluate(()=>window.__sounds))>0);
+  await page.screenshot({path:path.resolve(__dirname,'../.worduel-native/qa/game-comfort-dark.png')});
+  const before=await letters();await page.locator('[data-ocid="game.key_backspace"]').tap();assert.equal(await letters(),before-1,'a tap deletes exactly once');
+  await context.addInitScript(()=>{window.__qaExpired=true;});
+  await page.goto(origin+'/challenge/qa-expired');await page.locator('[data-ocid="challenge.expired"]').waitFor();
+  await page.locator('[aria-label="Loading Worduel"]').waitFor({state:'hidden'});
+  assert.equal(await page.locator('[data-ocid="game.keyboard"]').count(),0,'expired daily is read-only');
+  await page.getByRole('button',{name:'Back to daily puzzles',exact:true}).click();
+  await page.getByText('Expired',{exact:true}).waitFor();
+  assert(/\w+\. \d+(st|nd|rd|th), \d{4}/.test(await page.locator('[data-ocid="challenges.recent_item"]').innerText()));
+  assert.deepEqual(errors,[]);
+  console.log('PASS: invalid-word fast query bypasses delayed updates; held Delete/release/cancel and single tap, larger key/tile text, live theme/sound, palette/persistence, and read-only expired daily/history UI fixtures.');
+ } finally {await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});
