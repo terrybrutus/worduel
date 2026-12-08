@@ -43745,7 +43745,7 @@ function LoadingSpinner({
     }
   );
 }
-const APP_RELEASE = "2026.12.04.2";
+const APP_RELEASE = "2026.12.08.1";
 const RAW = [];
 const VALID_WORDS = new Set(
   RAW.map((w2) => w2.toLowerCase()).filter(
@@ -46611,21 +46611,74 @@ function TileGrid({
     }
   );
 }
+function challengeDay(day) {
+  const date = /^\d+$/.test(day) ? new Date(Number(day) * 864e5) : /^\d{4}-\d{2}-\d{2}$/.test(day) ? /* @__PURE__ */ new Date(`${day}T00:00:00Z`) : null;
+  return date && Number.isFinite(date.getTime()) ? date : null;
+}
+function challengeDateLabel(day) {
+  const date = challengeDay(day);
+  return date ? new Intl.DateTimeFormat(void 0, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC"
+  }).format(date) : "Date unavailable";
+}
+function nextDailyReset(now2) {
+  return new Date(
+    Date.UTC(now2.getUTCFullYear(), now2.getUTCMonth(), now2.getUTCDate() + 1)
+  );
+}
+function dailyResetLabel(reset, now2) {
+  const day = reset.toDateString() === now2.toDateString() ? "Today" : "Tomorrow";
+  const time2 = new Intl.DateTimeFormat(void 0, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short"
+  }).format(reset);
+  return `${day} at ${time2}`;
+}
+function challengeProgress(challenge) {
+  const count2 = challenge.guesses.length;
+  return {
+    status: challenge.finished ? challenge.solved ? "Solved" : "Not solved" : count2 > 0 ? "In progress" : "Not started",
+    action: challenge.finished ? "View results" : count2 > 0 ? "Continue" : "Start",
+    guesses: `${count2} of 6 guesses used`
+  };
+}
 const button$1 = "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border px-4 py-2 font-semibold";
 function Challenges() {
-  var _a2, _b2;
+  var _a2, _b2, _c2;
   const { sessionToken } = useAuth();
   const navigate = useNavigate();
   const [length, setLength] = reactExports.useState(5);
-  const [busy, setBusy] = reactExports.useState(false);
+  const [starting, setStarting] = reactExports.useState(null);
+  const [now2, setNow] = reactExports.useState(() => /* @__PURE__ */ new Date());
+  const pending2 = reactExports.useRef(false);
+  const busy = starting !== null;
+  reactExports.useEffect(() => {
+    const timer = window.setInterval(() => setNow(/* @__PURE__ */ new Date()), 3e4);
+    return () => window.clearInterval(timer);
+  }, []);
   const recent = useQuery({
     queryKey: ["local-challenges", sessionToken],
     queryFn: () => localCall("listChallenges"),
     retry: false,
-    staleTime: 0
+    staleTime: 0,
+    enabled: Boolean(sessionToken)
   });
+  const reset = nextDailyReset(now2);
+  const today = (_a2 = recent.data) == null ? void 0 : _a2.find(
+    (challenge) => {
+      var _a3;
+      return challenge.kind === "daily" && challenge.wordLength === length && ((_a3 = challengeDay(challenge.day)) == null ? void 0 : _a3.toISOString().slice(0, 10)) === now2.toISOString().slice(0, 10);
+    }
+  );
+  const dailyAction = (today == null ? void 0 : today.finished) ? "View today's results" : (today == null ? void 0 : today.guesses.length) ? "Continue today's puzzle" : "Play today's puzzle";
   const start = async (method) => {
-    setBusy(true);
+    if (pending2.current) return;
+    pending2.current = true;
+    setStarting(method);
     try {
       const challenge = await localCall(method, [length]);
       await navigate({
@@ -46640,106 +46693,156 @@ function Challenges() {
         )
       );
     } finally {
-      setBusy(false);
+      pending2.current = false;
+      setStarting(null);
     }
   };
-  return /* @__PURE__ */ jsxRuntimeExports.jsxs("main", { className: "mx-auto w-full max-w-2xl space-y-6 px-4 py-5", children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs(
-      AppButton,
-      {
-        className: button$1,
-        onClick: () => void navigate({ to: "/lobby" }),
-        children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(ArrowLeft, { size: 16 }),
-          "Lobby"
-        ]
-      }
-    ),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { className: "text-2xl font-bold", children: "Daily & Play-Later" }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx(
-        "div",
-        {
-          role: "radiogroup",
-          "aria-label": "Word length",
-          className: "flex flex-wrap gap-2",
-          children: [5, 6, 7].map((value) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
-            "label",
-            {
-              className: `${button$1} ${length === value ? "border-primary bg-primary/10 text-primary" : ""}`,
-              children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsx(
-                  "input",
-                  {
-                    type: "radio",
-                    name: "challenge-word-length",
-                    value,
-                    checked: length === value,
-                    disabled: busy,
-                    onChange: () => setLength(value)
-                  }
-                ),
-                value,
-                " letters"
-              ]
-            },
-            value
-          ))
-        }
-      ),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid gap-3 sm:grid-cols-2", children: [
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs(
+    "main",
+    {
+      className: "mx-auto w-full max-w-2xl space-y-6 px-4 py-5",
+      "data-ocid": "challenges.page",
+      children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs(
           AppButton,
           {
-            className: `${button$1} justify-start border-primary bg-primary/10 p-5 text-primary`,
-            disabled: busy,
-            onClick: () => void start("dailyChallenge"),
+            className: button$1,
+            onClick: () => void navigate({ to: "/lobby" }),
             children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx(CalendarDays, { size: 20 }),
-              "Daily Duel"
+              /* @__PURE__ */ jsxRuntimeExports.jsx(ArrowLeft, { size: 16 }),
+              "Lobby"
             ]
           }
         ),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs(
-          AppButton,
-          {
-            className: `${button$1} justify-start p-5`,
-            disabled: busy,
-            onClick: () => void start("createReplay"),
-            children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx(Send, { size: 20 }),
-              "Play-later challenge"
-            ]
-          }
-        )
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: "Daily puzzles change at midnight UTC. Play-later links last 30 days." }),
-      Boolean((_a2 = recent.data) == null ? void 0 : _a2.length) && /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "space-y-2 border-t border-border pt-4", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "font-semibold", children: "Your recent challenges" }),
-        (_b2 = recent.data) == null ? void 0 : _b2.map((challenge) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
-          AppButton,
-          {
-            className: `${button$1} w-full justify-between text-left text-sm`,
-            onClick: () => void navigate({
-              to: "/challenge/$token",
-              params: { token: challenge.id }
-            }),
-            children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
-                challenge.kind === "daily" ? "Daily Duel" : "Play-later",
-                " ·",
-                " ",
-                challenge.wordLength,
-                " letters"
-              ] }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: challenge.finished ? challenge.solved ? "Solved" : "Finished" : `${challenge.guesses.length}/6` })
-            ]
-          },
-          challenge.id
-        ))
-      ] })
-    ] })
-  ] });
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { className: "text-2xl font-bold", children: "Daily & Friend Challenges" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("fieldset", { disabled: busy, className: "space-y-3", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("legend", { className: "text-sm font-semibold", children: "Word length for either challenge" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "grid grid-cols-3 gap-2", children: [5, 6, 7].map((value) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
+              "label",
+              {
+                className: `flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-md border border-border px-1 py-2 text-sm font-semibold ${length === value ? "border-primary bg-primary/10 text-primary" : ""}`,
+                children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx(
+                    "input",
+                    {
+                      type: "radio",
+                      className: "h-4 w-4 shrink-0 accent-primary",
+                      name: "challenge-word-length",
+                      value,
+                      checked: length === value,
+                      disabled: busy,
+                      onChange: () => setLength(value)
+                    }
+                  ),
+                  value,
+                  " letters"
+                ]
+              },
+              value
+            )) })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid gap-3 sm:grid-cols-2", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                AppButton,
+                {
+                  className: "flex min-h-14 w-full items-center gap-3 rounded-md border border-border px-4 py-4 text-left font-semibold hover:bg-muted/40",
+                  disabled: busy,
+                  "data-ocid": "challenges.daily_button",
+                  onClick: () => void start("dailyChallenge"),
+                  children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsx(CalendarDays, { size: 20, className: "shrink-0" }),
+                    starting === "dailyChallenge" ? "Opening puzzle..." : dailyAction
+                  ]
+                }
+              ),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: "Solo puzzle. Same daily word for everyone." })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                AppButton,
+                {
+                  className: "flex min-h-14 w-full items-center gap-3 rounded-md border border-border px-4 py-4 text-left font-semibold hover:bg-muted/40",
+                  disabled: busy,
+                  "data-ocid": "challenges.friend_button",
+                  onClick: () => void start("createReplay"),
+                  children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsx(Send, { size: 20, className: "shrink-0" }),
+                    starting === "createReplay" ? "Creating challenge..." : "Create friend challenge"
+                  ]
+                }
+              ),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: "Play first, then share. Friends play on their own time." })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1 text-sm text-muted-foreground", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
+              "Next daily puzzle:",
+              " ",
+              /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "time",
+                {
+                  dateTime: reset.toISOString(),
+                  "data-ocid": "challenges.reset_time",
+                  children: dailyResetLabel(reset, now2)
+                }
+              )
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Friend challenge links stay open for 30 days." })
+          ] }),
+          recent.isPending && /* @__PURE__ */ jsxRuntimeExports.jsx("output", { className: "block text-sm", children: "Loading your puzzles..." }),
+          recent.isError && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "alert", className: "text-sm", children: userErrorMessage(
+              recent.error,
+              "Could not load your recent puzzles."
+            ) }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(AppButton, { className: button$1, onClick: () => void recent.refetch(), children: "Retry recent puzzles" })
+          ] }),
+          recent.isSuccess && !recent.data.length && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: "No puzzles started yet." }),
+          Boolean((_b2 = recent.data) == null ? void 0 : _b2.length) && /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "space-y-2 border-t border-border pt-4", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "font-semibold", children: "Your recent puzzles" }),
+            (_c2 = recent.data) == null ? void 0 : _c2.map((challenge) => {
+              const progress2 = challengeProgress(challenge);
+              return /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                AppButton,
+                {
+                  className: `${button$1} w-full items-start justify-between gap-3 text-left text-sm hover:bg-muted/40`,
+                  "data-ocid": "challenges.recent_item",
+                  onClick: () => void navigate({
+                    to: "/challenge/$token",
+                    params: { token: challenge.id }
+                  }),
+                  children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "min-w-0 space-y-1", children: [
+                      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "block font-semibold", children: [
+                        challenge.kind === "daily" ? "Daily puzzle" : "Friend challenge",
+                        " ",
+                        "· ",
+                        challenge.wordLength,
+                        " letters"
+                      ] }),
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "block text-xs font-normal text-muted-foreground", children: challengeDateLabel(challenge.day) }),
+                      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "block text-xs font-normal", children: [
+                        progress2.status,
+                        " · ",
+                        progress2.guesses
+                      ] })
+                    ] }),
+                    /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "inline-flex shrink-0 items-center gap-1 text-xs", children: [
+                      progress2.action,
+                      /* @__PURE__ */ jsxRuntimeExports.jsx(ArrowRight, { size: 14, "aria-hidden": "true" })
+                    ] })
+                  ]
+                },
+                challenge.id
+              );
+            })
+          ] })
+        ] })
+      ]
+    }
+  );
 }
 function ChallengeRound() {
   const { sessionToken } = useAuth();
@@ -46865,7 +46968,7 @@ function ChallengeRound() {
             }
           ),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("h1", { className: "text-sm font-semibold", children: [
-            state.kind === "daily" ? "Daily Duel" : "Play-later challenge",
+            state.kind === "daily" ? "Daily puzzle" : "Friend challenge",
             " ·",
             " ",
             state.wordLength,
@@ -46873,11 +46976,11 @@ function ChallengeRound() {
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-xs text-muted-foreground", children: [
             state.guesses.length,
-            "/6"
+            " of 6 guesses"
           ] })
         ] }),
         active ? /* @__PURE__ */ jsxRuntimeExports.jsxs("main", { className: "game-main flex min-h-0 flex-1 flex-col items-center gap-2 px-3 py-3", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "challenge-meta shrink-0 text-xs text-muted-foreground", children: state.kind === "daily" ? `${state.day} UTC · ${state.streak} day streak` : "Your board · Share your result when finished" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "challenge-meta shrink-0 text-xs text-muted-foreground", children: state.kind === "daily" ? `${challengeDateLabel(state.day)} · ${state.streak}-day streak` : "Your puzzle · Friends play separately" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "coop-board", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
             TileGrid,
             {
@@ -46904,10 +47007,10 @@ function ChallengeRound() {
             /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "uppercase text-primary", children: state.answer })
           ] }),
           state.kind === "daily" && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-sm", children: [
-            state.day,
-            " UTC · ",
+            challengeDateLabel(state.day),
+            " · ",
             state.streak,
-            " day streak"
+            "-day streak"
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { "aria-label": "Your completed puzzle", className: "space-y-3", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { className: "text-sm font-semibold", children: "Your puzzle" }),
@@ -46938,7 +47041,7 @@ function ChallengeRound() {
                 onClick: () => void share(),
                 children: [
                   /* @__PURE__ */ jsxRuntimeExports.jsx(Copy, { size: 16 }),
-                  "Copy challenge link"
+                  "Copy friend invite"
                 ]
               }
             ),
@@ -46969,7 +47072,7 @@ function ChallengeRound() {
                   className: "border-b border-border",
                   children: [
                     /* @__PURE__ */ jsxRuntimeExports.jsx("td", { className: "py-3", children: score.isYou ? "You" : score.username }),
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: score.solved ? `${score.guesses}/6` : "Not solved" })
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: score.solved ? `Solved in ${score.guesses} ${score.guesses === 1 ? "guess" : "guesses"}` : "Not solved" })
                   ]
                 },
                 `${score.username}-${i}`
@@ -59838,7 +59941,7 @@ function Lobby() {
             className: "flex min-h-11 items-center gap-2 text-sm font-semibold",
             children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx(CalendarDays, { className: "h-4 w-4" }),
-              "Daily & Play-Later"
+              "Daily & Friends"
             ]
           }
         ),
