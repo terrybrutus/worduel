@@ -31,3 +31,27 @@ assert(!safe.message.includes('canary'));
 assert.equal(userErrorMessage(new Error('unrecognized private-canary payload')),'Worduel could not complete that request. Please try again.');
 assert.equal(userErrorMessage(new Error('Invalid or expired session')),'Your session expired. Refresh Worduel or sign in again.');
 console.log('PASS oversized replica errors never reach user-facing messages; validation/session errors remain actionable.');
+const {challengeDay,challengeDateLabel,challengeProgress,nextDailyReset,dailyResetLabel} = await load('challengePresentation');
+const date = new Date('2026-12-08T00:00:00Z');
+assert.equal(challengeDay(String(date.getTime()/86400000)).toISOString(),date.toISOString());
+assert.equal(challengeDay('2026-12-08').toISOString(),date.toISOString());
+assert.equal(challengeDay('not-a-date'),null);
+assert.equal(challengeDateLabel('not-a-date'),'Date unavailable');
+assert.equal(nextDailyReset(new Date('2026-12-31T23:59:59Z')).toISOString(),'2027-01-01T00:00:00.000Z');
+assert.deepEqual(challengeProgress({finished:false,solved:false,guesses:[]}),{status:'Not started',action:'Start',guesses:'0 of 6 guesses used'});
+assert.deepEqual(challengeProgress({finished:false,solved:false,guesses:[{}]}),{status:'In progress',action:'Continue',guesses:'1 of 6 guesses used'});
+assert.equal(challengeProgress({finished:true,solved:true,guesses:[{}]}).action,'View results');
+assert.equal(challengeProgress({finished:true,solved:false,guesses:Array(6)}).status,'Not solved');
+const oldZone=process.env.TZ;
+try {
+ process.env.TZ='America/New_York';
+ const winter=new Date('2026-12-08T18:00:00Z');
+ const summer=new Date('2026-06-08T18:00:00Z');
+ assert.equal(nextDailyReset(winter).getHours(),19);
+ assert.equal(nextDailyReset(summer).getHours(),20);
+ assert(dailyResetLabel(nextDailyReset(winter),winter).startsWith('Today at '));
+ const evening=new Date('2026-12-08T01:00:00Z');
+ assert(dailyResetLabel(nextDailyReset(evening),evening).startsWith('Tomorrow at '));
+ assert.equal(challengeDateLabel('2026-12-08'),new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'}).format(date));
+} finally { if(oldZone===undefined) delete process.env.TZ; else process.env.TZ=oldZone; }
+console.log('PASS challenge history dates/progress/actions and local daily-reset dates, including DST and year rollover.');

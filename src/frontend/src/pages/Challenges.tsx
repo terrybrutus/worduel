@@ -1,6 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { ArrowLeft, CalendarDays, Copy, Link, Send } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  Copy,
+  Link,
+  Send,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { GameMode, type Guess } from "../backend";
@@ -9,6 +16,13 @@ import { Keyboard } from "../components/Keyboard";
 import { LearningRecap } from "../components/LearningRecap";
 import { TileGrid } from "../components/TileGrid";
 import { useAuth } from "../hooks/useAuth";
+import {
+  challengeDateLabel,
+  challengeDay,
+  challengeProgress,
+  dailyResetLabel,
+  nextDailyReset,
+} from "../lib/challengePresentation";
 import { localCall, localInviteOrigin } from "../lib/localBackend";
 import { userErrorMessage } from "../lib/requestError";
 
@@ -36,15 +50,38 @@ export function Challenges() {
   const { sessionToken } = useAuth();
   const navigate = useNavigate();
   const [length, setLength] = useState(5);
-  const [busy, setBusy] = useState(false);
+  const [starting, setStarting] = useState<string | null>(null);
+  const [now, setNow] = useState(() => new Date());
+  const pending = useRef(false);
+  const busy = starting !== null;
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
   const recent = useQuery({
     queryKey: ["local-challenges", sessionToken],
     queryFn: () => localCall<Challenge[]>("listChallenges"),
     retry: false,
     staleTime: 0,
+    enabled: Boolean(sessionToken),
   });
+  const reset = nextDailyReset(now);
+  const today = recent.data?.find(
+    (challenge) =>
+      challenge.kind === "daily" &&
+      challenge.wordLength === length &&
+      challengeDay(challenge.day)?.toISOString().slice(0, 10) ===
+        now.toISOString().slice(0, 10),
+  );
+  const dailyAction = today?.finished
+    ? "View today's results"
+    : today?.guesses.length
+      ? "Continue today's puzzle"
+      : "Play today's puzzle";
   const start = async (method: string) => {
-    setBusy(true);
+    if (pending.current) return;
+    pending.current = true;
+    setStarting(method);
     try {
       const challenge = await localCall<Challenge>(method, [length]);
       await navigate({
@@ -59,11 +96,15 @@ export function Challenges() {
         ),
       );
     } finally {
-      setBusy(false);
+      pending.current = false;
+      setStarting(null);
     }
   };
   return (
-    <main className="mx-auto w-full max-w-2xl space-y-6 px-4 py-5">
+    <main
+      className="mx-auto w-full max-w-2xl space-y-6 px-4 py-5"
+      data-ocid="challenges.page"
+    >
       <AppButton
         className={button}
         onClick={() => void navigate({ to: "/lobby" })}
@@ -71,78 +112,137 @@ export function Challenges() {
         <ArrowLeft size={16} />
         Lobby
       </AppButton>
-      <h1 className="text-2xl font-bold">Daily &amp; Play-Later</h1>
+      <h1 className="text-2xl font-bold">Daily &amp; Friend Challenges</h1>
       <>
-        <div
-          role="radiogroup"
-          aria-label="Word length"
-          className="flex flex-wrap gap-2"
-        >
-          {[5, 6, 7].map((value) => (
-            <label
-              key={value}
-              className={`${button} ${length === value ? "border-primary bg-primary/10 text-primary" : ""}`}
-            >
-              <input
-                type="radio"
-                name="challenge-word-length"
-                value={value}
-                checked={length === value}
-                disabled={busy}
-                onChange={() => setLength(value)}
-              />
-              {value} letters
-            </label>
-          ))}
-        </div>
+        <fieldset disabled={busy} className="space-y-3">
+          <legend className="text-sm font-semibold">
+            Word length for either challenge
+          </legend>
+          <div className="grid grid-cols-3 gap-2">
+            {[5, 6, 7].map((value) => (
+              <label
+                key={value}
+                className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-md border border-border px-1 py-2 text-sm font-semibold ${length === value ? "border-primary bg-primary/10 text-primary" : ""}`}
+              >
+                <input
+                  type="radio"
+                  className="h-4 w-4 shrink-0 accent-primary"
+                  name="challenge-word-length"
+                  value={value}
+                  checked={length === value}
+                  disabled={busy}
+                  onChange={() => setLength(value)}
+                />
+                {value} letters
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <div className="grid gap-3 sm:grid-cols-2">
-          <AppButton
-            className={`${button} justify-start border-primary bg-primary/10 p-5 text-primary`}
-            disabled={busy}
-            onClick={() => void start("dailyChallenge")}
-          >
-            <CalendarDays size={20} />
-            Daily Duel
-          </AppButton>
-          <AppButton
-            className={`${button} justify-start p-5`}
-            disabled={busy}
-            onClick={() => void start("createReplay")}
-          >
-            <Send size={20} />
-            Play-later challenge
-          </AppButton>
+          <div className="space-y-2">
+            <AppButton
+              className="flex min-h-14 w-full items-center gap-3 rounded-md border border-border px-4 py-4 text-left font-semibold hover:bg-muted/40"
+              disabled={busy}
+              data-ocid="challenges.daily_button"
+              onClick={() => void start("dailyChallenge")}
+            >
+              <CalendarDays size={20} className="shrink-0" />
+              {starting === "dailyChallenge"
+                ? "Opening puzzle..."
+                : dailyAction}
+            </AppButton>
+            <p className="text-sm text-muted-foreground">
+              Solo puzzle. Same daily word for everyone.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <AppButton
+              className="flex min-h-14 w-full items-center gap-3 rounded-md border border-border px-4 py-4 text-left font-semibold hover:bg-muted/40"
+              disabled={busy}
+              data-ocid="challenges.friend_button"
+              onClick={() => void start("createReplay")}
+            >
+              <Send size={20} className="shrink-0" />
+              {starting === "createReplay"
+                ? "Creating challenge..."
+                : "Create friend challenge"}
+            </AppButton>
+            <p className="text-sm text-muted-foreground">
+              Play first, then share. Friends play on their own time.
+            </p>
+          </div>
         </div>
-        <p className="text-sm text-muted-foreground">
-          Daily puzzles change at midnight UTC. Play-later links last 30 days.
-        </p>
+        <div className="space-y-1 text-sm text-muted-foreground">
+          <p>
+            Next daily puzzle:{" "}
+            <time
+              dateTime={reset.toISOString()}
+              data-ocid="challenges.reset_time"
+            >
+              {dailyResetLabel(reset, now)}
+            </time>
+          </p>
+          <p>Friend challenge links stay open for 30 days.</p>
+        </div>
+        {recent.isPending && (
+          <output className="block text-sm">Loading your puzzles...</output>
+        )}
+        {recent.isError && (
+          <div className="space-y-2">
+            <p role="alert" className="text-sm">
+              {userErrorMessage(
+                recent.error,
+                "Could not load your recent puzzles.",
+              )}
+            </p>
+            <AppButton className={button} onClick={() => void recent.refetch()}>
+              Retry recent puzzles
+            </AppButton>
+          </div>
+        )}
+        {recent.isSuccess && !recent.data.length && (
+          <p className="text-sm text-muted-foreground">
+            No puzzles started yet.
+          </p>
+        )}
         {Boolean(recent.data?.length) && (
           <section className="space-y-2 border-t border-border pt-4">
-            <h2 className="font-semibold">Your recent challenges</h2>
-            {recent.data?.map((challenge) => (
-              <AppButton
-                key={challenge.id}
-                className={`${button} w-full justify-between text-left text-sm`}
-                onClick={() =>
-                  void navigate({
-                    to: "/challenge/$token",
-                    params: { token: challenge.id },
-                  })
-                }
-              >
-                <span>
-                  {challenge.kind === "daily" ? "Daily Duel" : "Play-later"} ·{" "}
-                  {challenge.wordLength} letters
-                </span>
-                <span>
-                  {challenge.finished
-                    ? challenge.solved
-                      ? "Solved"
-                      : "Finished"
-                    : `${challenge.guesses.length}/6`}
-                </span>
-              </AppButton>
-            ))}
+            <h2 className="font-semibold">Your recent puzzles</h2>
+            {recent.data?.map((challenge) => {
+              const progress = challengeProgress(challenge);
+              return (
+                <AppButton
+                  key={challenge.id}
+                  className={`${button} w-full items-start justify-between gap-3 text-left text-sm hover:bg-muted/40`}
+                  data-ocid="challenges.recent_item"
+                  onClick={() =>
+                    void navigate({
+                      to: "/challenge/$token",
+                      params: { token: challenge.id },
+                    })
+                  }
+                >
+                  <span className="min-w-0 space-y-1">
+                    <span className="block font-semibold">
+                      {challenge.kind === "daily"
+                        ? "Daily puzzle"
+                        : "Friend challenge"}{" "}
+                      · {challenge.wordLength} letters
+                    </span>
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {challengeDateLabel(challenge.day)}
+                    </span>
+                    <span className="block text-xs font-normal">
+                      {progress.status} · {progress.guesses}
+                    </span>
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs">
+                    {progress.action}
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </span>
+                </AppButton>
+              );
+            })}
           </section>
         )}
       </>
@@ -279,19 +379,19 @@ export function ChallengeRound() {
           <ArrowLeft size={16} />
         </AppButton>
         <h1 className="text-sm font-semibold">
-          {state.kind === "daily" ? "Daily Duel" : "Play-later challenge"} ·{" "}
+          {state.kind === "daily" ? "Daily puzzle" : "Friend challenge"} ·{" "}
           {state.wordLength} letters
         </h1>
         <span className="text-xs text-muted-foreground">
-          {state.guesses.length}/6
+          {state.guesses.length} of 6 guesses
         </span>
       </header>
       {active ? (
         <main className="game-main flex min-h-0 flex-1 flex-col items-center gap-2 px-3 py-3">
           <p className="challenge-meta shrink-0 text-xs text-muted-foreground">
             {state.kind === "daily"
-              ? `${state.day} UTC · ${state.streak} day streak`
-              : "Your board · Share your result when finished"}
+              ? `${challengeDateLabel(state.day)} · ${state.streak}-day streak`
+              : "Your puzzle · Friends play separately"}
           </p>
           <div className="coop-board">
             <TileGrid
@@ -320,7 +420,7 @@ export function ChallengeRound() {
           </h2>
           {state.kind === "daily" && (
             <p className="text-sm">
-              {state.day} UTC · {state.streak} day streak
+              {challengeDateLabel(state.day)} · {state.streak}-day streak
             </p>
           )}
           <section aria-label="Your completed puzzle" className="space-y-3">
@@ -344,7 +444,7 @@ export function ChallengeRound() {
               onClick={() => void share()}
             >
               <Copy size={16} />
-              Copy challenge link
+              Copy friend invite
             </AppButton>
             <div className="flex items-center gap-2">
               <Link size={16} />
@@ -376,7 +476,9 @@ export function ChallengeRound() {
                       {score.isYou ? "You" : score.username}
                     </td>
                     <td>
-                      {score.solved ? `${score.guesses}/6` : "Not solved"}
+                      {score.solved
+                        ? `Solved in ${score.guesses} ${score.guesses === 1 ? "guess" : "guesses"}`
+                        : "Not solved"}
                     </td>
                   </tr>
                 ))}

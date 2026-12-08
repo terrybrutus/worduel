@@ -1,5 +1,35 @@
 # WORDUEL Roadmap
 
+## Clear Challenge Choices: December 8, 2026
+
+UI release `2026.12.08.1` reserves selected styling for the 5/6/7-letter setting.
+The daily and friend actions now have equal neutral resting styles and direct
+verbs; one tap/click/Enter opens the requested flow. Keyboard focus is a separate
+focus-visible outline, not a persistent mode highlight. The length selector is
+explicitly shared by both actions and remains one equal-width row on small phones.
+Daily puzzle replaces Daily Duel on these screens to avoid implying a live
+opponent; friend challenges retain asynchronous sharing and comparison.
+
+Recent puzzles show a date, explicit state, guesses used and Start/Continue/View
+results actions. Today's daily button reflects existing progress. Both epoch-day
+values from listChallenges and ISO dates from individual challenge responses are
+handled without shifting a UTC puzzle date to the previous local calendar day.
+The next daily reset is displayed in the player's local timezone, including DST,
+with Today/Tomorrow rather than requiring a midnight-UTC conversion. Empty,
+loading and recoverable history-error states are included.
+
+Verification: Caffeine import preflight, focused date/progress/error tests and
+native-backend browser checks. Touch tests at 390px/320px and desktop keyboard/
+mouse checks cover direct activation, shared lengths, neutral actions, visible
+keyboard focus, both real native creation flows and deterministic history-state
+fixtures. New York and Tokyo browser timezones are covered. The screenshot's
+oversized replica word-rejection payload is explicitly reproduced alongside
+generic giant errors on phone, landscape and desktop; only a short safe message
+appears in the fixed feedback band, separate from board and keyboard. Common
+5/6/7-letter submissions, persistence, lost replies and duplicate Enter protection
+also pass. No paid AI calls or new services; backend state/schema unchanged.
+Safe-area measurements are simulated browser insets, not a physical iPhone test.
+
 ## Invitation Session Recovery: December 4, 2026
 
 UI release `2026.12.04.2` includes the safe viewport below and repairs expired
